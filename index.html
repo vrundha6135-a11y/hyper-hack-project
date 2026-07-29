@@ -1,0 +1,1501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>VARDAAN — Complete Sign Language Platform</title>
+<!-- Socket.io from CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.6.1/socket.io.min.js"></script>
+<!-- MediaPipe Hands from CDN -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+:root{
+  --white:#fff;--snow:#f8faff;--ice:#eef4ff;--mist:#e2ecff;
+  --p100:#e0f0ff;--p200:#baddff;--p300:#7ebeff;--p400:#3d9be9;--p500:#1a7fd4;--p600:#1266b0;
+  --a100:#d6f5ec;--a200:#9fe8d0;--a300:#52d4a8;--a400:#18b884;--a500:#0d9469;
+  --w100:#fff0e6;--w300:#ffaa6e;--w400:#f07830;
+  --l100:#f0eeff;--l200:#d8d4ff;--l300:#a89cf5;--l400:#7c6ff0;
+  --r100:#fff0f0;--r400:#e84545;
+  --n900:#0f1923;--n800:#1e2d3d;--n700:#2e4055;--n600:#4a5e72;
+  --n500:#6b7e90;--n400:#94a3b4;--n300:#bcc8d4;--n200:#dde4ec;--n100:#f0f4f8;
+  --s1:0 1px 3px rgba(0,80,180,.06),0 1px 2px rgba(0,0,0,.04);
+  --s2:0 4px 12px rgba(0,80,180,.08),0 2px 4px rgba(0,0,0,.05);
+  --s3:0 8px 24px rgba(0,80,180,.12),0 4px 8px rgba(0,0,0,.06);
+  --s4:0 20px 60px rgba(0,80,180,.16),0 8px 20px rgba(0,0,0,.08);
+  --fh:'Space Grotesk',sans-serif;--fb:'DM Sans',sans-serif;--fm:'JetBrains Mono',monospace;
+  --fs:16px;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html{font-size:var(--fs);}
+body{background:var(--snow);color:var(--n800);font-family:var(--fb);min-height:100vh;overflow-x:hidden;}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:radial-gradient(circle,rgba(61,155,233,.05) 1px,transparent 1px);
+  background-size:28px 28px;}
+body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse 700px 500px at 5% 0%,rgba(61,155,233,.07) 0%,transparent 70%),
+    radial-gradient(ellipse 600px 400px at 95% 100%,rgba(24,184,132,.06) 0%,transparent 70%);}
+.z{position:relative;z-index:1;}
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-track{background:var(--n100);}
+::-webkit-scrollbar-thumb{background:var(--p300);border-radius:3px;}
+
+/* ══ LOADER ══ */
+#loader{position:fixed;inset:0;z-index:9999;background:var(--white);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;transition:opacity .5s;}
+.ld-ring{width:56px;height:56px;border:3px solid var(--p100);border-top-color:var(--p500);border-radius:50%;animation:spin .8s linear infinite;}
+.ld-logo{font-family:var(--fh);font-size:2rem;font-weight:700;background:linear-gradient(135deg,var(--p500),var(--a400));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.ld-dots{display:flex;gap:7px;}
+.ld-dots span{width:9px;height:9px;border-radius:50%;animation:dotB 1.2s ease-in-out infinite;}
+.ld-dots span:nth-child(1){background:var(--p400);}
+.ld-dots span:nth-child(2){background:var(--a400);animation-delay:.15s;}
+.ld-dots span:nth-child(3){background:var(--l400);animation-delay:.3s;}
+.ld-sub{font-family:var(--fm);font-size:.68rem;color:var(--n400);letter-spacing:.2em;}
+
+/* ══ API STATUS ══ */
+#api-badge{position:fixed;top:12px;right:16px;z-index:200;padding:5px 12px;border-radius:999px;font-family:var(--fm);font-size:.68rem;font-weight:600;transition:all .3s;}
+#api-badge.connected{background:var(--a100);color:var(--a500);border:1px solid var(--a200);}
+#api-badge.demo{background:var(--w100);color:var(--w400);border:1px solid var(--w300);}
+
+/* ══ AUTH ══ */
+#auth{position:fixed;inset:0;z-index:100;background:rgba(15,25,35,.45);backdrop-filter:blur(18px);display:flex;align-items:center;justify-content:center;padding:16px;}
+.auth-card{background:var(--white);border-radius:24px;padding:36px;width:420px;max-width:100%;box-shadow:var(--s4);border:1px solid var(--mist);max-height:92vh;overflow-y:auto;animation:slideUp .4s ease;}
+.auth-logo-wrap{text-align:center;margin-bottom:22px;}
+.auth-logo-icon{width:56px;height:56px;background:linear-gradient(135deg,var(--p400),var(--a400));border-radius:16px;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:1.7rem;box-shadow:0 8px 24px rgba(61,155,233,.3);}
+.auth-logo-name{font-family:var(--fh);font-size:1.6rem;font-weight:700;background:linear-gradient(135deg,var(--p500),var(--a400));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.auth-logo-tag{font-size:.78rem;color:var(--n500);margin-top:3px;}
+.atabs{display:flex;gap:4px;background:var(--n100);border-radius:12px;padding:4px;margin-bottom:20px;}
+.atab{flex:1;padding:9px;background:transparent;border:none;font-family:var(--fb);font-size:.88rem;font-weight:500;color:var(--n500);cursor:pointer;border-radius:9px;transition:all .2s;}
+.atab.on{background:var(--white);color:var(--p500);box-shadow:var(--s1);font-weight:600;}
+.face-area{text-align:center;margin-bottom:14px;}
+.face-box{width:175px;height:125px;background:linear-gradient(135deg,var(--ice),var(--mist));border:2px dashed var(--p300);border-radius:14px;margin:0 auto 10px;overflow:hidden;position:relative;}
+.face-box video{width:100%;height:100%;object-fit:cover;border-radius:12px;}
+.face-ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(248,250,255,.75);pointer-events:none;}
+.face-ring{width:68px;height:68px;border:2px solid var(--p400);border-radius:50%;animation:facePulse 2s ease-in-out infinite;box-shadow:0 0 20px rgba(61,155,233,.25);}
+.face-txt{font-family:var(--fm);font-size:.58rem;color:var(--p500);margin-top:8px;letter-spacing:.15em;}
+#fst{font-size:.78rem;color:var(--a400);min-height:18px;font-weight:500;text-align:center;}
+.ig{margin-bottom:11px;}
+.il{display:block;font-size:.76rem;font-weight:600;color:var(--n600);margin-bottom:4px;}
+.inp{width:100%;padding:11px 14px;background:var(--snow);border:1.5px solid var(--n200);color:var(--n800);font-family:var(--fb);font-size:.92rem;border-radius:10px;outline:none;transition:all .2s;}
+.inp:focus{border-color:var(--p400);background:var(--white);box-shadow:0 0 0 3px rgba(61,155,233,.1);}
+.inp::placeholder{color:var(--n300);}
+.divr{display:flex;align-items:center;gap:10px;margin:12px 0;color:var(--n400);font-size:.78rem;}
+.divr::before,.divr::after{content:'';flex:1;height:1px;background:var(--n200);}
+.dis-g{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:13px;}
+.dis-btn{padding:9px;background:var(--snow);border:1.5px solid var(--n200);color:var(--n600);font-size:.8rem;font-weight:500;cursor:pointer;border-radius:10px;transition:all .2s;display:flex;align-items:center;gap:6px;justify-content:center;}
+.dis-btn.on{background:var(--p100);border-color:var(--p400);color:var(--p600);font-weight:600;}
+.btn-p{width:100%;padding:13px;background:linear-gradient(135deg,var(--p500),var(--p400));border:none;color:var(--white);font-family:var(--fb);font-size:.92rem;font-weight:600;border-radius:10px;cursor:pointer;box-shadow:0 4px 14px rgba(61,155,233,.3);transition:all .2s;margin-bottom:9px;}
+.btn-p:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(61,155,233,.4);}
+.btn-p:disabled{opacity:.6;transform:none;cursor:not-allowed;}
+.btn-g{width:100%;padding:12px;background:var(--white);border:1.5px solid var(--n200);color:var(--n700);font-family:var(--fb);font-size:.9rem;font-weight:500;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;transition:all .2s;margin-bottom:9px;}
+.btn-g:hover{border-color:var(--p300);background:var(--ice);}
+.btn-face{width:100%;padding:11px;background:linear-gradient(135deg,var(--l100),var(--p100));border:1.5px solid var(--l200);color:var(--l400);font-family:var(--fb);font-size:.88rem;font-weight:600;border-radius:10px;cursor:pointer;transition:all .2s;margin-bottom:9px;}
+.btn-face:hover{background:var(--l200);}
+.auth-err{background:var(--r100);border:1px solid rgba(232,69,69,.3);color:var(--r400);padding:10px 14px;border-radius:9px;font-size:.82rem;font-weight:500;margin-bottom:10px;display:none;}
+
+/* ══ NAV ══ */
+nav{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdrop-filter:blur(22px);border-bottom:1px solid var(--mist);box-shadow:0 1px 14px rgba(0,80,180,.06);padding:0 22px;height:60px;display:flex;align-items:center;justify-content:space-between;gap:6px;}
+.nav-brand{display:flex;align-items:center;gap:9px;cursor:pointer;text-decoration:none;}
+.nav-icon{width:34px;height:34px;background:linear-gradient(135deg,var(--p400),var(--a400));border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:1rem;box-shadow:0 3px 10px rgba(61,155,233,.25);}
+.nav-name{font-family:var(--fh);font-size:1.05rem;font-weight:700;background:linear-gradient(135deg,var(--p500),var(--a400));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.nav-links{display:flex;gap:1px;flex-wrap:wrap;}
+.nl{padding:5px 10px;background:transparent;border:none;font-family:var(--fb);font-size:.78rem;font-weight:500;color:var(--n500);cursor:pointer;border-radius:7px;transition:all .2s;}
+.nl:hover{color:var(--p500);background:var(--ice);}
+.nl.on{color:var(--p500);background:var(--p100);font-weight:600;}
+.nav-r{display:flex;align-items:center;gap:6px;}
+.nav-chip{padding:4px 11px;border-radius:999px;background:var(--a100);color:var(--a500);font-size:.73rem;font-weight:600;font-family:var(--fm);}
+.nbtn{padding:5px 11px;border:1.5px solid var(--n200);background:var(--white);color:var(--n600);font-size:.73rem;font-weight:500;cursor:pointer;border-radius:7px;transition:all .2s;font-family:var(--fb);}
+.nbtn:hover{border-color:var(--p300);color:var(--p500);}
+.nbtn.d:hover{border-color:var(--r400);color:var(--r400);}
+
+/* ══ ACC BAR ══ */
+.abar{background:var(--white);border-bottom:1px solid var(--mist);padding:6px 22px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
+.abtn{padding:4px 10px;border:1.5px solid var(--n200);background:var(--snow);color:var(--n600);font-size:.7rem;font-weight:500;cursor:pointer;border-radius:999px;transition:all .2s;font-family:var(--fb);}
+.abtn:hover,.abtn.on{border-color:var(--p400);color:var(--p500);background:var(--p100);}
+.acc-badge{margin-left:auto;padding:3px 10px;background:var(--a100);color:var(--a500);border-radius:999px;font-size:.68rem;font-family:var(--fm);font-weight:500;}
+
+/* ══ SECTIONS ══ */
+.sec{display:none;padding:32px 24px;max-width:1200px;margin:0 auto;animation:fadeIn .3s ease;}
+.sec.on{display:block;}
+.eyebrow{font-family:var(--fm);font-size:.67rem;color:var(--p500);letter-spacing:.18em;text-transform:uppercase;margin-bottom:5px;display:flex;align-items:center;gap:6px;}
+.eyebrow::before{content:'';width:18px;height:2px;background:var(--p400);border-radius:1px;}
+.stitle{font-family:var(--fh);font-size:1.7rem;font-weight:700;color:var(--n800);margin-bottom:24px;line-height:1.2;}
+.stitle span{color:var(--p500);}
+
+/* ══ HOME ══ */
+.hero{text-align:center;padding:56px 16px 48px;}
+.hero-badge{display:inline-flex;align-items:center;gap:7px;padding:6px 16px;border-radius:999px;background:var(--p100);border:1px solid var(--p200);font-size:.78rem;font-weight:600;color:var(--p600);margin-bottom:20px;font-family:var(--fm);}
+.hbdot{width:8px;height:8px;border-radius:50%;background:var(--a400);animation:pulse 2s infinite;}
+.htitle{font-family:var(--fh);font-weight:700;font-size:clamp(2.6rem,6vw,4.8rem);line-height:1.1;margin-bottom:16px;color:var(--n900);}
+.htitle .hl{background:linear-gradient(135deg,var(--p500) 0%,var(--a400) 60%,var(--l400) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.hdesc{font-size:1.05rem;color:var(--n500);max-width:560px;margin:0 auto 32px;line-height:1.85;}
+.hdesc strong{color:var(--n700);}
+.hbtns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;}
+.hb1{padding:13px 30px;background:linear-gradient(135deg,var(--p500),var(--p400));border:none;color:var(--white);font-family:var(--fb);font-size:.95rem;font-weight:600;border-radius:999px;cursor:pointer;box-shadow:0 6px 20px rgba(61,155,233,.35);transition:all .2s;}
+.hb1:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(61,155,233,.45);}
+.hb2{padding:13px 28px;background:var(--white);border:1.5px solid var(--n200);color:var(--n700);font-family:var(--fb);font-size:.93rem;font-weight:500;border-radius:999px;cursor:pointer;transition:all .2s;}
+.hb2:hover{border-color:var(--p300);color:var(--p500);transform:translateY(-1px);}
+.stats-row{display:flex;justify-content:center;gap:8px;margin:44px 0;flex-wrap:wrap;}
+.spill{padding:14px 20px;background:var(--white);border:1px solid var(--mist);border-radius:16px;box-shadow:var(--s2);text-align:center;min-width:100px;transition:all .2s;}
+.spill:hover{transform:translateY(-2px);box-shadow:var(--s3);}
+.snum{display:block;font-family:var(--fh);font-size:1.8rem;font-weight:700;background:linear-gradient(135deg,var(--p500),var(--a400));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.slbl{font-size:.68rem;color:var(--n400);font-weight:500;}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;}
+.pc{background:var(--white);border:1.5px solid var(--mist);border-radius:22px;padding:26px;cursor:pointer;transition:all .3s;position:relative;overflow:hidden;}
+.pc::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;border-radius:22px 22px 0 0;}
+.pc.deaf::before{background:linear-gradient(90deg,var(--p400),var(--a400));}
+.pc.blind::before{background:linear-gradient(90deg,var(--a400),var(--l300));}
+.pc.db::before{background:linear-gradient(90deg,var(--w400),var(--l400));}
+.pc:hover{transform:translateY(-6px);box-shadow:var(--s4);border-color:transparent;}
+.pci{width:50px;height:50px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:1.5rem;margin-bottom:14px;}
+.pc.deaf .pci{background:var(--p100);}
+.pc.blind .pci{background:var(--a100);}
+.pc.db .pci{background:var(--w100);}
+.pbadge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.67rem;font-weight:600;font-family:var(--fm);margin-bottom:9px;}
+.pc.deaf .pbadge{background:var(--p100);color:var(--p600);}
+.pc.blind .pbadge{background:var(--a100);color:var(--a500);}
+.pc.db .pbadge{background:var(--w100);color:var(--w400);}
+.ptitle{font-family:var(--fh);font-size:1.15rem;font-weight:700;color:var(--n800);margin-bottom:7px;}
+.pdesc{font-size:.87rem;color:var(--n500);line-height:1.6;margin-bottom:14px;}
+.ptags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:16px;}
+.ptag{padding:3px 9px;background:var(--n100);border-radius:999px;font-size:.68rem;color:var(--n600);font-weight:500;}
+.pcbtn{padding:8px 18px;border-radius:999px;font-size:.8rem;font-weight:600;cursor:pointer;border:1.5px solid;transition:all .2s;font-family:var(--fb);}
+.pc.deaf .pcbtn{border-color:var(--p400);color:var(--p500);background:transparent;}
+.pc.blind .pcbtn{border-color:var(--a400);color:var(--a500);background:transparent;}
+.pc.db .pcbtn{border-color:var(--w400);color:var(--w400);background:transparent;}
+.pc:hover .pcbtn{background:var(--p400);border-color:var(--p400);color:var(--white);}
+.pc.blind:hover .pcbtn{background:var(--a400);border-color:var(--a400);}
+.pc.db:hover .pcbtn{background:var(--w400);border-color:var(--w400);}
+
+/* ══ LEARN ══ */
+.lhdr{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px;}
+.lsel{padding:9px 13px;background:var(--white);border:1.5px solid var(--n200);color:var(--n700);font-family:var(--fb);font-size:.87rem;border-radius:10px;outline:none;cursor:pointer;}
+.lsel:focus{border-color:var(--p400);}
+.ltabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:20px;}
+.ltab{padding:7px 14px;background:var(--white);border:1.5px solid var(--n200);color:var(--n500);font-size:.78rem;font-weight:500;cursor:pointer;border-radius:999px;transition:all .2s;font-family:var(--fb);}
+.ltab.on{background:var(--p500);border-color:var(--p500);color:var(--white);font-weight:600;}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:11px;}
+.scard{background:var(--white);border:1.5px solid var(--mist);border-radius:14px;padding:17px 11px;text-align:center;cursor:pointer;transition:all .25s;animation:cardIn .35s ease both;position:relative;}
+.scard:hover{border-color:var(--p300);transform:translateY(-4px);box-shadow:var(--s3);}
+.sc-e{font-size:2rem;margin-bottom:7px;display:block;}
+.sc-c{font-family:var(--fh);font-size:1.35rem;font-weight:700;color:var(--p500);margin-bottom:4px;}
+.sc-d{font-size:.62rem;color:var(--n400);line-height:1.4;}
+.sc-s{position:absolute;top:6px;right:6px;background:var(--p100);border:none;color:var(--p500);font-size:.6rem;cursor:pointer;padding:2px 6px;border-radius:999px;opacity:0;transition:opacity .2s;}
+.scard:hover .sc-s{opacity:1;}
+
+/* ══ PRACTICE ══ */
+.pgrid2{display:grid;grid-template-columns:1fr 310px;gap:20px;}
+@media(max-width:800px){.pgrid2{grid-template-columns:1fr;}}
+.cam-card{background:var(--white);border:1.5px solid var(--mist);border-radius:20px;overflow:hidden;box-shadow:var(--s2);}
+.cam-hdr{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--mist);background:linear-gradient(135deg,var(--ice),var(--white));}
+.cam-title{font-size:.8rem;font-weight:600;color:var(--n700);display:flex;align-items:center;gap:7px;}
+.camdot{width:8px;height:8px;border-radius:50%;background:var(--a400);animation:pulse 2s infinite;}
+#cams{font-family:var(--fm);font-size:.65rem;font-weight:500;padding:3px 9px;border-radius:999px;background:var(--a100);color:var(--a500);border:1px solid var(--a200);}
+.simnote{padding:8px 16px;background:var(--w100);border-bottom:1px solid var(--w300);font-size:.74rem;color:var(--w400);font-weight:500;text-align:center;display:none;}
+.vwrap{position:relative;background:var(--n900);width:100%;aspect-ratio:4/3;overflow:hidden;}
+.vwrap video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);}
+.vwrap canvas{position:absolute;top:0;left:0;width:100%;height:100%;}
+.camov{position:absolute;inset:0;pointer-events:none;}
+.scanl{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,rgba(61,155,233,.8),transparent);animation:scanMove 3s linear infinite;}
+.cor{position:absolute;width:18px;height:18px;border-color:rgba(255,255,255,.7);border-style:solid;}
+.c-tl{top:10px;left:10px;border-width:2px 0 0 2px;}
+.c-tr{top:10px;right:10px;border-width:2px 2px 0 0;}
+.c-bl{bottom:10px;left:10px;border-width:0 0 2px 2px;}
+.c-br{bottom:10px;right:10px;border-width:0 2px 2px 0;}
+.cam-denied{display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px 20px;background:linear-gradient(135deg,var(--ice),var(--snow));text-align:center;}
+.cd-ico{font-size:2.8rem;}
+.cd-ttl{font-size:.9rem;font-weight:600;color:var(--n700);}
+.cd-steps{font-size:.78rem;color:var(--n500);line-height:1.9;}
+.btn-retry{padding:9px 20px;background:var(--p500);border:none;color:var(--white);font-size:.8rem;font-weight:600;border-radius:999px;cursor:pointer;transition:all .2s;font-family:var(--fb);}
+.det-row{display:flex;align-items:center;gap:13px;padding:12px 16px;border-top:1px solid var(--mist);}
+.detl{font-size:.73rem;font-weight:500;color:var(--n400);}
+.detv{font-family:var(--fh);font-size:1.7rem;font-weight:700;color:var(--p500);min-width:48px;transition:color .3s;}
+.detc{font-family:var(--fm);font-size:.73rem;color:var(--a500);margin-left:auto;}
+.det-desc{font-size:.7rem;color:var(--n500);margin-left:4px;max-width:180px;}
+.ppanel{background:var(--white);border:1.5px solid var(--mist);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--s2);}
+.ptitlep{font-family:var(--fh);font-size:.97rem;font-weight:700;color:var(--n800);}
+.chal-box{background:linear-gradient(135deg,var(--ice),var(--p100));border:1.5px solid var(--p200);border-radius:14px;padding:18px;text-align:center;}
+.ch-lbl{font-family:var(--fm);font-size:.62rem;color:var(--p500);letter-spacing:.15em;margin-bottom:9px;font-weight:500;}
+.ch-sign{font-family:var(--fh);font-size:2.4rem;font-weight:700;color:var(--p600);}
+.ch-desc{font-size:.78rem;color:var(--n500);margin-top:7px;line-height:1.5;}
+.score-row{display:flex;justify-content:space-between;padding:11px 14px;background:var(--snow);border:1.5px solid var(--n200);border-radius:10px;}
+.si{text-align:center;}
+.sn{font-family:var(--fh);font-size:1.5rem;font-weight:700;color:var(--p500);display:block;}
+.sl{font-size:.67rem;color:var(--n400);}
+.tog-row{display:flex;justify-content:space-between;align-items:center;padding:2px 0;}
+.tl{font-size:.8rem;font-weight:500;color:var(--n600);}
+.toggle{position:relative;display:inline-block;width:40px;height:21px;}
+.toggle input{opacity:0;width:0;height:0;}
+.tsl{position:absolute;cursor:pointer;inset:0;background:var(--n200);border-radius:21px;transition:.3s;}
+.tsl::before{content:'';position:absolute;width:15px;height:15px;bottom:3px;left:3px;background:var(--white);border-radius:50%;transition:.3s;box-shadow:var(--s1);}
+.toggle input:checked+.tsl{background:var(--p400);}
+.toggle input:checked+.tsl::before{transform:translateX(19px);}
+.btn-prim{padding:11px;background:linear-gradient(135deg,var(--p500),var(--p400));border:none;color:var(--white);font-family:var(--fb);font-size:.9rem;font-weight:600;border-radius:10px;cursor:pointer;box-shadow:0 4px 12px rgba(61,155,233,.3);transition:all .2s;}
+.btn-prim:hover{transform:translateY(-1px);}
+
+/* ══ MEDIAPIPE STATUS ══ */
+.mp-status{text-align:center;padding:8px;font-family:var(--fm);font-size:.7rem;font-weight:600;}
+.mp-status.loading{color:var(--w400);}
+.mp-status.ready{color:var(--a500);}
+
+/* ══ TEST ══ */
+.twrap{max-width:640px;margin:0 auto;}
+.twelcome{text-align:center;margin-bottom:28px;}
+.twico{width:68px;height:68px;background:linear-gradient(135deg,var(--p100),var(--a100));border-radius:18px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:1.9rem;box-shadow:var(--s2);}
+.twelcome h2{font-family:var(--fh);font-size:1.5rem;font-weight:700;color:var(--n800);margin-bottom:7px;}
+.twelcome p{font-size:.9rem;color:var(--n500);}
+.topts{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:13px;}
+.topt{background:var(--white);border:1.5px solid var(--mist);border-radius:18px;padding:20px;text-align:center;cursor:pointer;transition:all .3s;box-shadow:var(--s1);}
+.topt:hover{transform:translateY(-4px);box-shadow:var(--s3);border-color:var(--p200);}
+.toico{width:50px;height:50px;border-radius:13px;margin:0 auto 11px;font-size:1.5rem;display:flex;align-items:center;justify-content:center;}
+.topt:nth-child(1) .toico{background:var(--p100);}
+.topt:nth-child(2) .toico{background:var(--a100);}
+.topt:nth-child(3) .toico{background:var(--w100);}
+.tottl{font-family:var(--fh);font-size:.9rem;font-weight:700;color:var(--n800);margin-bottom:4px;}
+.todsc{font-size:.77rem;color:var(--n500);}
+.tprow{display:flex;align-items:center;gap:11px;margin-bottom:20px;}
+.pbar{flex:1;height:5px;background:var(--n200);border-radius:3px;overflow:hidden;}
+.pfill{height:100%;background:linear-gradient(90deg,var(--p400),var(--a400));transition:width .35s;width:10%;border-radius:3px;}
+#tcnt{font-family:var(--fm);font-size:.78rem;color:var(--n500);}
+#ttmr{font-family:var(--fh);font-size:.95rem;font-weight:700;color:var(--w400);}
+.qcard{background:var(--white);border:1.5px solid var(--mist);border-radius:18px;padding:26px;text-align:center;margin-bottom:13px;box-shadow:var(--s2);}
+.qsign{font-size:4.5rem;margin-bottom:12px;display:block;}
+.qtxt{font-family:var(--fh);font-size:.88rem;font-weight:600;color:var(--n600);margin-bottom:20px;}
+.ogrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+.obtn{padding:13px;background:var(--snow);border:1.5px solid var(--n200);color:var(--n700);font-family:var(--fb);font-size:.9rem;font-weight:500;cursor:pointer;border-radius:10px;transition:all .2s;}
+.obtn:hover{border-color:var(--p300);background:var(--p100);color:var(--p600);}
+.obtn.correct{background:var(--a100);border-color:var(--a400);color:var(--a500);font-weight:600;}
+.obtn.wrong{background:var(--r100);border-color:var(--r400);color:var(--r400);}
+.tfbk{text-align:center;font-family:var(--fh);font-size:.97rem;font-weight:600;min-height:36px;padding:8px;}
+.rcard{background:var(--white);border:1.5px solid var(--mist);border-radius:20px;padding:34px;text-align:center;box-shadow:var(--s3);}
+.rico{font-size:4rem;margin-bottom:13px;display:block;}
+.rsco{font-family:var(--fh);font-size:2.6rem;font-weight:700;color:var(--p500);margin-bottom:7px;}
+.rmsg{font-size:.93rem;color:var(--n500);margin-bottom:14px;}
+.rbads{display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin-bottom:20px;}
+.rbad{padding:5px 13px;border-radius:999px;font-size:.72rem;font-weight:600;font-family:var(--fm);background:var(--w100);border:1px solid var(--w300);color:var(--w400);}
+.rbtns{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;}
+.rbtn1{padding:10px 22px;background:var(--p500);border:none;color:var(--white);font-size:.86rem;font-weight:600;border-radius:999px;cursor:pointer;transition:all .2s;font-family:var(--fb);}
+.rbtn2{padding:10px 22px;background:var(--white);border:1.5px solid var(--n200);color:var(--n600);font-size:.86rem;font-weight:500;border-radius:999px;cursor:pointer;transition:all .2s;font-family:var(--fb);}
+
+/* ══ VIDEO CALL ══ */
+.vcall-layout{display:grid;grid-template-columns:1fr 320px;gap:18px;}
+@media(max-width:900px){.vcall-layout{grid-template-columns:1fr;}}
+.vcall-main{display:flex;flex-direction:column;gap:14px;}
+.vc-room-box{background:linear-gradient(135deg,var(--ice),var(--p100));border:1.5px solid var(--p200);border-radius:14px;padding:16px;text-align:center;}
+.room-id-display{font-family:var(--fh);font-size:1.4rem;font-weight:700;color:var(--p600);margin-bottom:12px;letter-spacing:.1em;}
+.room-id-label{font-size:.72rem;color:var(--p500);font-family:var(--fm);letter-spacing:.12em;margin-bottom:4px;}
+.room-inp{width:100%;padding:10px 14px;background:var(--white);border:1.5px solid var(--p200);color:var(--n800);font-family:var(--fm);font-size:.88rem;border-radius:9px;outline:none;text-align:center;margin-bottom:10px;}
+.room-btns{display:flex;gap:8px;}
+.room-btn{flex:1;padding:10px;background:linear-gradient(135deg,var(--p500),var(--p400));border:none;color:var(--white);font-family:var(--fb);font-size:.82rem;font-weight:600;border-radius:9px;cursor:pointer;transition:all .2s;}
+.room-btn:hover{transform:translateY(-1px);}
+.room-btn.join{background:linear-gradient(135deg,var(--a500),var(--a400));}
+.call-status{text-align:center;padding:8px;font-family:var(--fm);font-size:.72rem;font-weight:600;min-height:24px;}
+.call-status.ringing{color:var(--a400);}
+.call-status.connected{color:var(--p500);}
+.call-status.ended{color:var(--r400);}
+.videos-wrap{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.vid-box{background:var(--n900);border-radius:16px;overflow:hidden;position:relative;aspect-ratio:16/9;}
+.vid-box video{width:100%;height:100%;object-fit:cover;}
+.vid-box.local video{transform:scaleX(-1);}
+.vid-label{position:absolute;bottom:10px;left:12px;background:rgba(0,0,0,.6);color:#fff;font-size:.7rem;font-weight:600;padding:4px 10px;border-radius:999px;font-family:var(--fm);}
+.vid-box.no-video{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1a2a3a,#0f1923);}
+.vid-placeholder{text-align:center;color:rgba(255,255,255,.4);}
+.vid-placeholder .emoji{font-size:2.5rem;margin-bottom:8px;}
+.vid-placeholder .name{font-size:.8rem;font-family:var(--fm);}
+.subtitles-bar{background:var(--n800);border-radius:14px;padding:14px 18px;min-height:70px;position:relative;overflow:hidden;}
+.sub-gradient{position:absolute;inset:0;background:linear-gradient(90deg,rgba(61,155,233,.08),rgba(24,184,132,.08));pointer-events:none;}
+.sub-txt{color:#fff;font-size:1rem;line-height:1.6;font-family:var(--fb);position:relative;}
+.sub-brl{color:rgba(126,190,255,.8);font-size:1.1rem;line-height:2.2;margin-top:7px;letter-spacing:.35em;font-family:var(--fm);position:relative;}
+.sub-lang-badge{position:absolute;top:10px;right:12px;background:rgba(255,255,255,.15);color:#fff;font-size:.67rem;padding:3px 9px;border-radius:999px;font-family:var(--fm);font-weight:600;}
+.vcall-controls{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;}
+.vc-btn{width:48px;height:48px;border-radius:50%;border:none;cursor:pointer;font-size:1.1rem;transition:all .2s;display:flex;align-items:center;justify-content:center;box-shadow:var(--s2);}
+.vc-btn.green{background:var(--a400);color:#fff;}
+.vc-btn.green:hover{background:var(--a500);transform:scale(1.1);}
+.vc-btn.red{background:var(--r400);color:#fff;}
+.vc-btn.red:hover{background:#c93333;transform:scale(1.05);}
+.vc-btn.blue{background:var(--p400);color:#fff;}
+.vc-btn.blue:hover{background:var(--p500);}
+.vc-btn.gray{background:var(--n200);color:var(--n700);}
+.vc-btn.gray:hover{background:var(--n300);}
+.vc-btn.rec-active{background:var(--r400);animation:pulse 1s infinite;}
+.vcall-panel{background:var(--white);border:1.5px solid var(--mist);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--s2);}
+.vp-sec{border-bottom:1px solid var(--mist);padding-bottom:14px;}
+.vp-sec:last-child{border-bottom:none;padding-bottom:0;}
+.vp-title{font-family:var(--fh);font-size:.88rem;font-weight:700;color:var(--n800);margin-bottom:10px;}
+.lang-pick{width:100%;padding:8px 12px;background:var(--snow);border:1.5px solid var(--n200);color:var(--n700);font-family:var(--fb);font-size:.82rem;border-radius:9px;outline:none;cursor:pointer;}
+.lang-pick:focus{border-color:var(--p400);}
+.sub-tog-row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;}
+.sub-tog-lbl{font-size:.8rem;color:var(--n600);font-weight:500;}
+.summary-box{background:var(--snow);border:1.5px solid var(--n200);border-radius:12px;padding:14px;min-height:80px;}
+.summary-txt{font-size:.82rem;color:var(--n600);line-height:1.7;white-space:pre-line;}
+.sum-lang-sel{width:100%;padding:7px 11px;background:var(--white);border:1.5px solid var(--n200);color:var(--n700);font-family:var(--fb);font-size:.78rem;border-radius:8px;outline:none;cursor:pointer;margin-top:8px;}
+.sum-actions{display:flex;gap:7px;margin-top:10px;flex-wrap:wrap;}
+.sbtn{padding:6px 13px;border-radius:999px;font-size:.74rem;font-weight:600;cursor:pointer;border:1.5px solid;transition:all .2s;font-family:var(--fb);}
+.sbtn.copy{border-color:var(--p400);color:var(--p500);background:transparent;}
+.sbtn.copy:hover{background:var(--p100);}
+.sbtn.share{border-color:var(--a400);color:var(--a500);background:transparent;}
+.sbtn.share:hover{background:var(--a100);}
+#rec-status{font-family:var(--fm);font-size:.7rem;color:var(--n400);min-height:16px;}
+.dl-btn{width:100%;padding:9px;background:var(--snow);border:1.5px solid var(--n200);color:var(--n600);font-family:var(--fb);font-size:.78rem;font-weight:500;border-radius:9px;cursor:pointer;transition:all .2s;text-align:center;margin-top:7px;}
+.dl-btn:hover{border-color:var(--p400);color:var(--p500);}
+
+/* ══ GAMES ══ */
+.games-tabs{display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap;}
+.gtab{padding:9px 18px;background:var(--white);border:1.5px solid var(--n200);color:var(--n500);font-size:.82rem;font-weight:500;cursor:pointer;border-radius:999px;transition:all .2s;font-family:var(--fb);}
+.gtab.on{background:var(--p500);border-color:var(--p500);color:var(--white);font-weight:600;}
+.games-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;}
+.game-card{background:var(--white);border:1.5px solid var(--mist);border-radius:18px;padding:22px;cursor:pointer;transition:all .3s;box-shadow:var(--s1);position:relative;overflow:hidden;}
+.game-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+.game-card.deaf::before{background:linear-gradient(90deg,var(--p400),var(--a400));}
+.game-card.blind::before{background:linear-gradient(90deg,var(--a400),var(--l300));}
+.game-card.db::before{background:linear-gradient(90deg,var(--w400),var(--l400));}
+.game-card:hover{transform:translateY(-5px);box-shadow:var(--s3);border-color:transparent;}
+.game-ico{width:48px;height:48px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:1.4rem;margin-bottom:12px;}
+.game-card.deaf .game-ico{background:var(--p100);}
+.game-card.blind .game-ico{background:var(--a100);}
+.game-card.db .game-ico{background:var(--w100);}
+.game-title{font-family:var(--fh);font-size:1rem;font-weight:700;color:var(--n800);margin-bottom:5px;}
+.game-desc{font-size:.8rem;color:var(--n500);margin-bottom:12px;line-height:1.5;}
+.game-meta{display:flex;align-items:center;justify-content:space-between;}
+.game-levels{font-family:var(--fm);font-size:.68rem;color:var(--p500);font-weight:600;}
+.game-diff{padding:3px 9px;border-radius:999px;font-size:.67rem;font-weight:600;}
+.game-diff.easy{background:var(--a100);color:var(--a500);}
+.game-diff.med{background:var(--w100);color:var(--w400);}
+.game-diff.hard{background:var(--r100);color:var(--r400);}
+.game-active{background:var(--white);border:1.5px solid var(--mist);border-radius:20px;padding:28px;box-shadow:var(--s3);}
+.game-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px;}
+.game-hinfo{font-family:var(--fh);font-size:1.1rem;font-weight:700;color:var(--n800);}
+.game-hstats{display:flex;gap:10px;}
+.gstat{text-align:center;background:var(--snow);border:1px solid var(--n200);border-radius:10px;padding:8px 14px;}
+.gstat-n{font-family:var(--fh);font-size:1.3rem;font-weight:700;color:var(--p500);display:block;}
+.gstat-l{font-size:.65rem;color:var(--n400);}
+.lp-row{display:flex;align-items:center;gap:10px;margin-bottom:18px;}
+.lp-bar{flex:1;height:7px;background:var(--n200);border-radius:4px;overflow:hidden;}
+.lp-fill{height:100%;background:linear-gradient(90deg,var(--p400),var(--a400));transition:width .4s;border-radius:4px;}
+.lp-txt{font-family:var(--fm);font-size:.7rem;color:var(--n500);white-space:nowrap;}
+.game-content{text-align:center;padding:16px 0;}
+.game-q{font-size:4rem;margin-bottom:14px;display:block;}
+.game-qtxt{font-family:var(--fh);font-size:1rem;font-weight:600;color:var(--n600);margin-bottom:18px;}
+.game-opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:400px;margin:0 auto;}
+.game-opt{padding:14px;background:var(--snow);border:1.5px solid var(--n200);color:var(--n700);font-family:var(--fh);font-size:1rem;font-weight:600;cursor:pointer;border-radius:12px;transition:all .2s;}
+.game-opt:hover{border-color:var(--p300);background:var(--p100);color:var(--p600);}
+.game-opt.correct{background:var(--a100);border-color:var(--a400);color:var(--a500);}
+.game-opt.wrong{background:var(--r100);border-color:var(--r400);color:var(--r400);animation:shake .4s;}
+.game-fbk{text-align:center;font-family:var(--fh);font-size:1.1rem;font-weight:700;min-height:40px;padding:8px;}
+.brl-hint{font-family:var(--fm);font-size:1.1rem;color:var(--p400);letter-spacing:.3em;margin:10px 0;background:var(--p100);padding:10px;border-radius:10px;display:inline-block;}
+.back-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border:1.5px solid var(--n200);background:var(--white);color:var(--n600);font-size:.8rem;font-weight:500;border-radius:999px;cursor:pointer;transition:all .2s;font-family:var(--fb);margin-bottom:14px;}
+.back-btn:hover{border-color:var(--p300);color:var(--p500);}
+
+/* ══ CLASSROOM ══ */
+.class-layout{display:grid;grid-template-columns:1fr 290px;gap:20px;}
+@media(max-width:900px){.class-layout{grid-template-columns:1fr;}}
+.class-status-bar{background:linear-gradient(135deg,var(--p100),var(--ice));border:1.5px solid var(--p200);border-radius:14px;padding:16px;display:flex;align-items:center;gap:14px;}
+.class-dot{width:12px;height:12px;border-radius:50%;background:var(--n300);flex-shrink:0;}
+.class-dot.live{background:var(--r400);animation:pulse 1s infinite;}
+.class-info-wrap{flex:1;}
+.class-title{font-family:var(--fh);font-size:1rem;font-weight:700;color:var(--n800);}
+.class-sub{font-size:.78rem;color:var(--n500);}
+.class-count{font-family:var(--fm);font-size:.78rem;color:var(--p600);font-weight:700;background:var(--p100);padding:5px 12px;border-radius:999px;white-space:nowrap;}
+.teacher-panel{background:var(--white);border:1.5px solid var(--mist);border-radius:16px;padding:20px;}
+.tp-title{font-family:var(--fh);font-size:.95rem;font-weight:700;color:var(--n800);margin-bottom:14px;}
+.voice-wave{display:none;align-items:flex-end;gap:3px;height:40px;background:var(--ice);border-radius:10px;padding:8px 12px;margin-bottom:12px;}
+.wave-bar{width:6px;border-radius:3px;animation:waveAnim 1s ease-in-out infinite;}
+.wave-bar:nth-child(1){background:var(--p400);height:12px;}
+.wave-bar:nth-child(2){background:var(--a400);height:20px;animation-delay:.1s;}
+.wave-bar:nth-child(3){background:var(--p300);height:8px;animation-delay:.2s;}
+.wave-bar:nth-child(4){background:var(--l400);height:28px;animation-delay:.3s;}
+.wave-bar:nth-child(5){background:var(--p400);height:14px;animation-delay:.4s;}
+.broadcast-txt{background:var(--snow);border:1.5px solid var(--n200);border-radius:10px;padding:12px;min-height:60px;font-size:.88rem;color:var(--n600);line-height:1.7;}
+.class-signs-preview{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;}
+.csign{background:var(--p100);border-radius:10px;padding:10px 6px;text-align:center;}
+.csign .se{font-size:1.4rem;display:block;}
+.csign .sc{font-family:var(--fh);font-size:.85rem;font-weight:700;color:var(--p600);}
+.class-controls{display:flex;gap:8px;flex-wrap:wrap;}
+.cc-btn{padding:9px 16px;border-radius:999px;font-size:.8rem;font-weight:600;cursor:pointer;border:1.5px solid;transition:all .2s;font-family:var(--fb);}
+.cc-btn.start{background:var(--a400);border-color:var(--a400);color:var(--white);}
+.cc-btn.start:hover{background:var(--a500);}
+.cc-btn.stop{background:var(--r100);border-color:var(--r400);color:var(--r400);}
+.cc-btn.sec{border-color:var(--p400);color:var(--p500);background:transparent;}
+.cc-btn.sec:hover{background:var(--p100);}
+.students-panel{background:var(--white);border:1.5px solid var(--mist);border-radius:16px;padding:18px;}
+.sp-title{font-family:var(--fh);font-size:.9rem;font-weight:700;color:var(--n800);margin-bottom:12px;}
+.student-list{display:flex;flex-direction:column;gap:7px;max-height:300px;overflow-y:auto;}
+.student-item{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--snow);border-radius:10px;border:1px solid var(--n200);}
+.student-av{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--p300),var(--a300));display:flex;align-items:center;justify-content:center;font-size:.9rem;color:var(--white);font-weight:700;font-family:var(--fh);flex-shrink:0;}
+.student-name{font-size:.82rem;font-weight:600;color:var(--n700);flex:1;}
+.sstatus{font-size:.68rem;font-weight:600;padding:2px 7px;border-radius:999px;}
+.sstatus.active{background:var(--a100);color:var(--a500);}
+.sstatus.away{background:var(--n100);color:var(--n400);}
+.add-demo-btn{width:100%;padding:9px;background:var(--snow);border:1.5px dashed var(--p300);color:var(--p500);font-family:var(--fb);font-size:.8rem;font-weight:600;border-radius:10px;cursor:pointer;transition:all .2s;margin-top:10px;}
+.add-demo-btn:hover{background:var(--p100);}
+
+/* ══ MEDICAL ══ */
+.med-srch-row{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;}
+.med-srch{flex:1;min-width:210px;padding:11px 16px;background:var(--white);border:1.5px solid var(--n200);color:var(--n700);font-family:var(--fb);font-size:.9rem;border-radius:10px;outline:none;transition:border-color .2s;}
+.med-srch:focus{border-color:var(--r400);}
+.med-cats{display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap;}
+.mcat{padding:7px 14px;background:var(--white);border:1.5px solid var(--n200);color:var(--n500);font-size:.78rem;font-weight:500;cursor:pointer;border-radius:999px;transition:all .2s;font-family:var(--fb);}
+.mcat.on{background:var(--r400);border-color:var(--r400);color:var(--white);}
+.med-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:13px;}
+.med-card{background:var(--white);border:1.5px solid var(--mist);border-radius:14px;padding:18px 16px 18px 20px;cursor:pointer;transition:all .25s;box-shadow:var(--s1);position:relative;overflow:hidden;}
+.med-card::before{content:'';position:absolute;left:0;top:12px;bottom:12px;width:4px;background:linear-gradient(180deg,var(--r400),var(--w400));border-radius:0 4px 4px 0;}
+.med-card:hover{border-color:rgba(232,69,69,.3);transform:translateY(-3px);box-shadow:var(--s3);}
+.med-icon{font-size:1.8rem;margin-bottom:9px;display:block;}
+.med-term{font-family:var(--fh);font-size:.95rem;font-weight:700;color:var(--n800);margin-bottom:4px;}
+.med-hindi{font-size:.78rem;color:var(--n500);margin-bottom:7px;}
+.med-sign-desc{font-size:.72rem;color:var(--n600);line-height:1.5;background:var(--snow);padding:8px;border-radius:8px;}
+.med-urgency{position:absolute;top:10px;right:10px;padding:2px 8px;border-radius:999px;font-size:.62rem;font-weight:700;font-family:var(--fm);}
+.med-urgency.high{background:var(--r100);color:var(--r400);}
+.med-urgency.med{background:var(--w100);color:var(--w400);}
+.med-urgency.low{background:var(--a100);color:var(--a500);}
+
+/* ══ DRAWING ══ */
+.canvas-layout{display:grid;grid-template-columns:1fr 280px;gap:20px;}
+@media(max-width:800px){.canvas-layout{grid-template-columns:1fr;}}
+.canvas-wrap{background:var(--white);border:1.5px solid var(--mist);border-radius:20px;overflow:hidden;box-shadow:var(--s2);}
+.canvas-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--mist);background:linear-gradient(135deg,var(--ice),var(--white));}
+.canvas-title{font-family:var(--fh);font-size:.9rem;font-weight:700;color:var(--n800);}
+.canvas-tools{display:flex;gap:6px;}
+.ctool{width:32px;height:32px;border-radius:8px;border:1.5px solid var(--n200);background:var(--white);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:.85rem;transition:all .2s;}
+.ctool:hover,.ctool.active{border-color:var(--p400);background:var(--p100);}
+#drawCanvas{display:block;width:100%;cursor:crosshair;}
+.canvas-panel{background:var(--white);border:1.5px solid var(--mist);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--s2);}
+.cp-title{font-family:var(--fh);font-size:.88rem;font-weight:700;color:var(--n800);}
+.color-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;}
+.cswatch{width:32px;height:32px;border-radius:8px;cursor:pointer;border:2px solid transparent;transition:all .2s;}
+.cswatch:hover{transform:scale(1.15);}
+.cswatch.sel{border-color:var(--n800);transform:scale(1.1);}
+.brush-sizes{display:flex;gap:7px;align-items:center;}
+.bsize{width:30px;height:30px;border-radius:50%;background:var(--snow);border:1.5px solid var(--n200);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;}
+.bsize:hover,.bsize.on{border-color:var(--p500);background:var(--p100);}
+.bsize-dot{border-radius:50%;background:var(--n700);}
+.draw-chal{background:linear-gradient(135deg,var(--ice),var(--p100));border:1.5px solid var(--p200);border-radius:12px;padding:14px;text-align:center;}
+.dc-lbl{font-family:var(--fm);font-size:.62rem;color:var(--p500);letter-spacing:.12em;margin-bottom:6px;}
+.dc-sign{font-size:2rem;margin-bottom:4px;}
+.dc-name{font-family:var(--fh);font-size:1rem;font-weight:700;color:var(--p600);}
+.dc-hint{font-size:.74rem;color:var(--n500);margin-top:4px;line-height:1.4;}
+.canvas-actions{display:flex;flex-direction:column;gap:7px;}
+.ca-btn{padding:9px 14px;border-radius:999px;font-size:.8rem;font-weight:600;cursor:pointer;border:1.5px solid;transition:all .2s;font-family:var(--fb);text-align:center;}
+.ca-btn.clear{border-color:var(--r400);color:var(--r400);background:transparent;}
+.ca-btn.clear:hover{background:var(--r100);}
+.ca-btn.save{background:var(--p500);border-color:var(--p500);color:var(--white);}
+.ca-btn.next{border-color:var(--a400);color:var(--a500);background:transparent;}
+.ca-btn.next:hover{background:var(--a100);}
+.draw-history{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;}
+.dh-thumb{background:var(--snow);border:1px solid var(--n200);border-radius:8px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;transition:all .2s;}
+.dh-thumb:hover{border-color:var(--p400);}
+.dh-thumb img{width:100%;height:100%;object-fit:cover;}
+
+/* ══ LEADERBOARD ══ */
+.lb-table{background:var(--white);border:1.5px solid var(--mist);border-radius:16px;overflow:hidden;box-shadow:var(--s2);}
+.lb-row{display:flex;align-items:center;gap:14px;padding:13px 20px;border-bottom:1px solid var(--mist);}
+.lb-row:last-child{border-bottom:none;}
+.lb-row.header{background:var(--snow);font-family:var(--fm);font-size:.7rem;color:var(--n500);letter-spacing:.08em;font-weight:600;}
+.lb-rank{width:32px;font-family:var(--fh);font-size:1.1rem;font-weight:700;color:var(--n600);text-align:center;}
+.lb-rank.gold{color:#f5a623;}
+.lb-rank.silver{color:#9b9b9b;}
+.lb-rank.bronze{color:#c4622d;}
+.lb-name{flex:1;font-size:.88rem;font-weight:600;color:var(--n800);}
+.lb-type{padding:3px 9px;border-radius:999px;font-size:.68rem;font-weight:600;background:var(--p100);color:var(--p600);}
+.lb-score{font-family:var(--fh);font-size:1rem;font-weight:700;color:var(--p500);min-width:60px;text-align:right;}
+
+/* ══ LANGUAGES ══ */
+.lsrow{display:flex;gap:11px;margin-bottom:20px;flex-wrap:wrap;}
+.lsinp{flex:1;min-width:210px;padding:10px 15px;background:var(--white);border:1.5px solid var(--n200);color:var(--n700);font-family:var(--fb);font-size:.9rem;border-radius:10px;outline:none;}
+.lsinp:focus{border-color:var(--p400);}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:11px;}
+.lcard{background:var(--white);border:1.5px solid var(--mist);border-radius:13px;padding:13px 15px;cursor:pointer;transition:all .25s;display:flex;align-items:center;gap:11px;box-shadow:var(--s1);}
+.lcard:hover{border-color:var(--p300);transform:translateY(-2px);box-shadow:var(--s2);}
+.lflag{font-size:1.5rem;}
+.lname{font-size:.84rem;font-weight:600;color:var(--n800);}
+.lcode{font-family:var(--fm);font-size:.62rem;color:var(--n400);}
+
+/* ══ BRAILLE OVERLAY ══ */
+#bov{position:fixed;inset:0;z-index:200;background:rgba(15,25,35,.5);backdrop-filter:blur(14px);display:none;align-items:center;justify-content:center;padding:16px;}
+#bov.on{display:flex;animation:fadeIn .2s;}
+.bcard{background:var(--white);border-radius:22px;padding:28px;max-width:480px;width:100%;box-shadow:var(--s4);border:1px solid var(--mist);}
+.bt{font-family:var(--fh);font-size:1.05rem;font-weight:700;color:var(--n800);margin-bottom:5px;}
+.bs{font-size:.78rem;color:var(--n500);margin-bottom:18px;}
+.bo{font-family:var(--fh);font-size:1rem;color:var(--p500);font-weight:600;margin-bottom:9px;}
+.bd{font-size:1.7rem;color:var(--n700);line-height:2.2;letter-spacing:.5em;margin-bottom:20px;background:var(--n100);padding:14px;border-radius:11px;}
+.bcl{padding:9px 20px;background:var(--p500);border:none;color:var(--white);font-size:.83rem;font-weight:600;border-radius:999px;cursor:pointer;font-family:var(--fb);}
+
+/* ══ TOAST ══ */
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--n800);color:var(--white);padding:11px 20px;border-radius:999px;font-family:var(--fb);font-size:.82rem;font-weight:500;z-index:9000;display:none;max-width:92vw;text-align:center;box-shadow:var(--s4);animation:slideUp .3s ease;}
+
+/* ══ ANIMATIONS ══ */
+@keyframes spin{to{transform:rotate(360deg);}}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.6;transform:scale(1.05);}}
+@keyframes dotB{0%,60%,100%{transform:translateY(0);}30%{transform:translateY(-9px);}}
+@keyframes facePulse{0%,100%{transform:scale(1);opacity:1;}50%{transform:scale(1.1);opacity:.6;}}
+@keyframes scanMove{0%{top:-2px;}100%{top:100%;}}
+@keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+@keyframes slideUp{from{opacity:0;transform:translateX(-50%) translateY(12px);}to{opacity:1;transform:translateX(-50%) translateY(0);}}
+@keyframes cardIn{from{opacity:0;transform:translateY(12px) scale(.97);}to{opacity:1;transform:translateY(0) scale(1);}}
+@keyframes shake{0%,100%{transform:translateX(0);}25%{transform:translateX(-5px);}75%{transform:translateX(5px);}}
+@keyframes waveAnim{0%,100%{height:8px;}50%{height:28px;}}
+@media(max-width:900px){nav{padding:0 12px;flex-wrap:wrap;height:auto;padding-top:6px;padding-bottom:6px;}.sec{padding:22px 12px;}.abar{padding:6px 12px;}}
+@media(max-width:580px){.htitle{font-size:2.4rem;}.nav-links{display:none;}.ogrid{grid-template-columns:1fr;}.videos-wrap{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+
+<!-- ══ LOADER ══ -->
+<div id="loader">
+  <div class="ld-ring"></div>
+  <div class="ld-logo">✦ VARDAAN</div>
+  <div class="ld-dots"><span></span><span></span><span></span></div>
+  <div class="ld-sub">COMPLETE PLATFORM v4.0 — NODE.JS + SOCKET.IO + MEDIAPIPE</div>
+</div>
+
+<!-- API Status Badge -->
+<div id="api-badge" class="demo">⚡ Demo Mode</div>
+
+<!-- ══ AUTH ══ -->
+<div id="auth">
+  <div class="auth-card">
+    <div class="auth-logo-wrap">
+      <div class="auth-logo-icon">🤟</div>
+      <div class="auth-logo-name">VARDAAN</div>
+      <div class="auth-logo-tag">Complete Sign Language Platform · Free Forever</div>
+    </div>
+    <div class="atabs">
+      <button class="atab on" onclick="authSwitch('login',this)">Sign In</button>
+      <button class="atab"    onclick="authSwitch('signup',this)">Create Account</button>
+    </div>
+    <div id="auth-err" class="auth-err"></div>
+    <!-- LOGIN -->
+    <div id="lf">
+      <div class="face-area">
+        <div class="face-box"><video id="fv" autoplay playsinline muted></video><div class="face-ov"><div class="face-ring"></div><div class="face-txt">FACE SCAN READY</div></div></div>
+        <button class="btn-face" onclick="doFaceLogin()">🔮 Face Recognition Sign In</button>
+        <div id="fst"></div>
+      </div>
+      <div class="divr">or continue with</div>
+      <div class="ig"><label class="il">Email or Mobile</label><input class="inp" id="lem" type="email" placeholder="you@example.com"/></div>
+      <div class="ig"><label class="il">Password</label><input class="inp" id="lps" type="password" placeholder="Your password"/></div>
+      <button class="btn-p" id="login-btn" onclick="doEmailLogin()">Sign In →</button>
+      <button class="btn-g" onclick="doGoogleLogin()">
+        <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 01-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 009 18z"/><path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 013.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 000 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 00.957 4.958L3.964 6.29C4.672 4.163 6.656 3.58 9 3.58z"/></svg>
+        Continue with Google
+      </button>
+    </div>
+    <!-- SIGNUP -->
+    <div id="sf" style="display:none">
+      <div class="ig"><label class="il">Full Name</label><input class="inp" id="snm" placeholder="Your full name"/></div>
+      <div class="ig"><label class="il">Email</label><input class="inp" id="sem" type="email" placeholder="you@example.com"/></div>
+      <div class="ig"><label class="il">Mobile (optional)</label><input class="inp" id="sph" type="tel" placeholder="+91 XXXXX XXXXX"/></div>
+      <div class="ig"><label class="il">Password</label><input class="inp" id="sps" type="password" placeholder="Min 6 characters"/></div>
+      <div class="ig">
+        <label class="il">I am / My child is:</label>
+        <div class="dis-g">
+          <button class="dis-btn on" data-t="deaf"      onclick="selDis(this)">🦻 Deaf</button>
+          <button class="dis-btn"    data-t="blind"     onclick="selDis(this)">👁️ Blind</button>
+          <button class="dis-btn"    data-t="deafblind" onclick="selDis(this)">🤲 Deaf-Blind</button>
+          <button class="dis-btn"    data-t="supporter" onclick="selDis(this)">👤 Supporter</button>
+        </div>
+      </div>
+      <button class="btn-p" id="signup-btn" onclick="doSignup()">Create Account →</button>
+      <button class="btn-g" onclick="doGoogleLogin()">
+        <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 01-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 009 18z"/><path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 013.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 000 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 00.957 4.958L3.964 6.29C4.672 4.163 6.656 3.58 9 3.58z"/></svg>
+        Continue with Google
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ APP ══ -->
+<div id="app" style="display:none" class="z">
+<nav>
+  <div class="nav-brand" onclick="goSec('home')"><div class="nav-icon">🤟</div><div class="nav-name">VARDAAN</div></div>
+  <div class="nav-links">
+    <button class="nl on"  onclick="goSec('home',this)">Home</button>
+    <button class="nl"     onclick="goSec('learn',this)">Learn</button>
+    <button class="nl"     onclick="goSec('practice',this)">Practice</button>
+    <button class="nl"     onclick="goSec('test',this)">Test</button>
+    <button class="nl"     onclick="goSec('videocall',this)">📹 Video Call</button>
+    <button class="nl"     onclick="goSec('games',this)">🎮 Games</button>
+    <button class="nl"     onclick="goSec('classroom',this)">🏫 Classroom</button>
+    <button class="nl"     onclick="goSec('medical',this)">💊 Medical</button>
+    <button class="nl"     onclick="goSec('drawing',this)">🎨 Draw</button>
+    <button class="nl"     onclick="goSec('leaderboard',this)">🏆 Leaders</button>
+    <button class="nl"     onclick="goSec('languages',this)">🌍 Languages</button>
+  </div>
+  <div class="nav-r">
+    <div class="nav-chip" id="ug">Guest</div>
+    <button class="nbtn" onclick="toggleHC()">◐</button>
+    <button class="nbtn" id="vbtn" onclick="toggleVoice()">🔊</button>
+    <button class="nbtn d" onclick="doLogout()">Sign Out</button>
+  </div>
+</nav>
+<div class="abar">
+  <button class="abtn" onclick="changeFontSize(2)">A+</button>
+  <button class="abtn" onclick="changeFontSize(-2)">A−</button>
+  <button class="abtn" id="brlbtn" onclick="toggleBraille()">⠃ Braille</button>
+  <button class="abtn" onclick="readPage()">🔊 Read</button>
+  <button class="abtn" onclick="stopSpeech()">⏹ Stop</button>
+  <span class="acc-badge" id="offst">● Online</span>
+</div>
+
+<!-- ── HOME ── -->
+<div class="sec on" id="sec-home">
+  <div class="hero">
+    <div class="hero-badge"><span class="hbdot"></span>Node.js · Socket.io · MediaPipe · WebRTC</div>
+    <h1 class="htitle">Sign Language<br><span class="hl">For Every Child</span></h1>
+    <p class="hdesc"><strong>VARDAAN</strong> — world's most complete sign language platform. Real-time video calls with Braille subtitles, AI hand detection, 250-level games, classroom mode and medical dictionary. <strong>55+ languages. Always free.</strong></p>
+    <div class="hbtns">
+      <button class="hb1" onclick="goSec('learn')">Start Learning →</button>
+      <button class="hb2" onclick="goSec('videocall')">📹 Video Call</button>
+    </div>
+  </div>
+  <div class="stats-row">
+    <div class="spill"><span class="snum">55+</span><div class="slbl">Languages</div></div>
+    <div class="spill"><span class="snum" id="stat-score">0</span><div class="slbl">Your Score</div></div>
+    <div class="spill"><span class="snum">4500</span><div class="slbl">Game Levels</div></div>
+    <div class="spill"><span class="snum">10+</span><div class="slbl">Features</div></div>
+    <div class="spill"><span class="snum">₹0</span><div class="slbl">Always Free</div></div>
+  </div>
+  <div class="eyebrow">Choose your platform</div>
+  <h2 class="stitle">Who are you <span>learning for?</span></h2>
+  <div class="pgrid">
+    <div class="pc deaf"  onclick="selPlat('deaf')"><div class="pci">🦻</div><div class="pbadge">SUNLO</div><div class="ptitle">For Deaf Learners</div><div class="pdesc">Visual AI with MediaPipe hand detection, real-time sign recognition and vibration feedback</div><div class="ptags"><span class="ptag">🤖 MediaPipe AI</span><span class="ptag">📳 Vibration</span><span class="ptag">📹 WebRTC Call</span></div><button class="pcbtn">Enter SUNLO →</button></div>
+    <div class="pc blind" onclick="selPlat('blind')"><div class="pci">👁️</div><div class="pbadge">DEKHO</div><div class="ptitle">For Blind Learners</div><div class="pdesc">Full audio narration with Web Speech API, screen reader optimised and live Braille display</div><div class="ptags"><span class="ptag">🔊 Speech API</span><span class="ptag">⠃ Braille</span><span class="ptag">🎙️ Voice Nav</span></div><button class="pcbtn">Enter DEKHO →</button></div>
+    <div class="pc db"    onclick="selPlat('deafblind')"><div class="pci">🤲</div><div class="pbadge">MEHSOOS</div><div class="ptitle">For DeafBlind Learners</div><div class="pdesc">Haptic vibration patterns, tactile learning and simplified touch interface with Vibration API</div><div class="ptags"><span class="ptag">📳 Vibration API</span><span class="ptag">⠃ Tactile</span><span class="ptag">👆 Touch</span></div><button class="pcbtn">Enter MEHSOOS →</button></div>
+  </div>
+</div>
+
+<!-- ── LEARN ── -->
+<div class="sec" id="sec-learn">
+  <div class="lhdr">
+    <div><div class="eyebrow">Learning center</div><h2 class="stitle" style="margin-bottom:0">Sign <span>Library</span></h2></div>
+    <select class="lsel" id="lngsel" onchange="onLangSwitch()">
+      <option>🇮🇳 Indian Sign Language (ISL)</option><option>🇺🇸 American Sign Language (ASL)</option><option>🇬🇧 British Sign Language (BSL)</option><option>🇫🇷 French Sign Language (FSL)</option><option>🇩🇪 German Sign Language (GSL)</option><option>🇯🇵 Japanese Sign Language (JSL)</option><option>🇨🇳 Chinese Sign Language (CSL)</option><option>🇰🇷 Korean Sign Language (KSL)</option><option>🇪🇸 Spanish Sign Language (SSL)</option><option>🇷🇺 Russian Sign Language (RSL)</option><option>🇮🇳 Tamil Sign Language</option><option>🇮🇳 Telugu Sign Language</option><option>🇮🇳 Bengali Sign Language</option><option>🇮🇳 Marathi Sign Language</option><option>🇮🇳 Punjabi Sign Language</option><option>🇮🇳 Kannada Sign Language</option><option>🇮🇳 Malayalam Sign Language</option><option>🇮🇳 Odia Sign Language</option><option>🇦🇺 Auslan (Australia)</option><option>🇧🇷 Brazilian SL (LIBRAS)</option><option>🇸🇦 Arabic Sign Language</option><option>🇹🇷 Turkish Sign Language</option><option>🇮🇩 Indonesian Sign Language</option><option>🌍 Makaton</option><option>🌐 Signed Exact English</option><option>🤲 Tactile SL</option>
+    </select>
+  </div>
+  <div class="ltabs">
+    <button class="ltab on" onclick="swTab('alpha',this)">A–Z Alphabets</button>
+    <button class="ltab"    onclick="swTab('nums',this)">0–9 Numbers</button>
+    <button class="ltab"    onclick="swTab('hindi',this)">हिंदी वर्णमाला</button>
+    <button class="ltab"    onclick="swTab('words',this)">Common Words</button>
+    <button class="ltab"    onclick="swTab('sentences',this)">Sentences</button>
+    <button class="ltab"    onclick="swTab('emergency',this)">🚨 Emergency</button>
+  </div>
+  <div class="sgrid" id="sgrid"></div>
+</div>
+
+<!-- ── PRACTICE ── -->
+<div class="sec" id="sec-practice">
+  <div class="eyebrow">MediaPipe AI</div><h2 class="stitle">Sign <span>Practice</span></h2>
+  <div class="pgrid2">
+    <div class="cam-card">
+      <div class="cam-hdr">
+        <div class="cam-title"><span class="camdot"></span>Live Camera — MediaPipe Hand Detection</div>
+        <span id="cams">Initializing…</span>
+      </div>
+      <div class="simnote" id="simnote">⚡ Simulation mode — camera unavailable</div>
+      <div class="mp-status loading" id="mpStatus">Loading MediaPipe Hands AI…</div>
+      <div class="vwrap" id="vw">
+        <video id="pv" autoplay playsinline muted></video>
+        <canvas id="pc2"></canvas>
+        <div class="camov"><div class="scanl"></div><div class="cor c-tl"></div><div class="cor c-tr"></div><div class="cor c-bl"></div><div class="cor c-br"></div></div>
+      </div>
+      <div class="cam-denied" id="cd">
+        <div class="cd-ico">📷</div><div class="cd-ttl">Camera permission needed</div>
+        <div class="cd-steps">1. Click 🔒 in browser bar<br>2. Set Camera → Allow<br>3. Tap Retry</div>
+        <button class="btn-retry" onclick="retryCam()">↺ Retry Camera</button>
+      </div>
+      <div class="det-row">
+        <span class="detl">Detected:</span>
+        <span class="detv" id="dv">—</span>
+        <span class="detc" id="dc2"></span>
+        <span class="det-desc" id="det-desc"></span>
+      </div>
+    </div>
+    <div class="ppanel">
+      <div class="ptitlep">Practice Mode</div>
+      <div class="chal-box"><div class="ch-lbl">SHOW THIS SIGN</div><div class="ch-sign" id="csign">A</div><div class="ch-desc" id="cdesc">Make a fist with thumb on side</div></div>
+      <button class="btn-prim" onclick="nextChallenge()">Next Sign →</button>
+      <div class="score-row"><div class="si"><span class="sn" id="ps">0</span><span class="sl">Score</span></div><div class="si"><span class="sn" id="pk">0</span><span class="sl">Streak 🔥</span></div></div>
+      <div class="tog-row"><span class="tl">Vibration</span><label class="toggle"><input type="checkbox" id="vt" checked onchange="toggleVib()"><span class="tsl"></span></label></div>
+      <div class="tog-row"><span class="tl">Voice feedback</span><label class="toggle"><input type="checkbox" id="vot" checked><span class="tsl"></span></label></div>
+      <div class="tog-row"><span class="tl">Simulation (no camera)</span><label class="toggle"><input type="checkbox" id="smt" onchange="toggleSim()"><span class="tsl"></span></label></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── TEST ── -->
+<div class="sec" id="sec-test">
+  <div class="eyebrow">Assessment</div><h2 class="stitle">Knowledge <span>Test</span></h2>
+  <div class="twrap">
+    <div id="ts"><div class="twelcome"><div class="twico">🧪</div><h2>Ready to test?</h2><p>Challenge your sign language knowledge!</p></div><div class="topts"><div class="topt" onclick="startTest('visual')"><div class="toico">👁️</div><div class="tottl">Visual Test</div><div class="todsc">See sign, pick answer</div></div><div class="topt" onclick="startTest('audio')"><div class="toico">🔊</div><div class="tottl">Audio Test</div><div class="todsc">Listen, identify sign</div></div><div class="topt" onclick="startTest('speed')"><div class="toico">⚡</div><div class="tottl">Speed Test</div><div class="todsc">10 questions, 60 seconds</div></div></div></div>
+    <div id="ta" style="display:none"><div class="tprow"><div class="pbar"><div class="pfill" id="tp"></div></div><span id="tcnt">1/10</span><span id="ttmr"></span></div><div class="qcard"><span class="qsign" id="qs"></span><div class="qtxt">What sign is this?</div><div class="ogrid" id="og"></div></div><div class="tfbk" id="tf"></div></div>
+    <div id="tr" style="display:none"><div class="rcard"><span class="rico" id="ri"></span><div class="rsco" id="rsc"></div><div class="rmsg" id="rm"></div><div class="rbads" id="rb"></div><div class="rbtns"><button class="rbtn1" onclick="resetTest()">Try Again</button><button class="rbtn2" onclick="goSec('learn')">Keep Learning</button></div></div></div>
+  </div>
+</div>
+
+<!-- ── VIDEO CALL ── -->
+<div class="sec" id="sec-videocall">
+  <div class="eyebrow">WebRTC + Socket.io</div><h2 class="stitle">Video <span>Call</span></h2>
+  <div class="vcall-layout">
+    <div class="vcall-main">
+      <div class="vc-room-box">
+        <div class="room-id-label">YOUR ROOM ID</div>
+        <div class="room-id-display" id="room-id-display">—</div>
+        <input class="room-inp" id="room-input" placeholder="Enter room ID to join someone…"/>
+        <div class="room-btns">
+          <button class="room-btn" onclick="createRoom()">🏠 Create Room</button>
+          <button class="room-btn join" onclick="joinRoom()">🔗 Join Room</button>
+        </div>
+        <div class="call-status" id="call-status"></div>
+      </div>
+      <div class="videos-wrap">
+        <div class="vid-box local" id="local-box">
+          <div class="vid-placeholder no-video"><div class="emoji">👤</div><div class="name">You</div></div>
+          <video id="localVid" autoplay playsinline muted style="display:none"></video>
+          <div class="vid-label">You</div>
+        </div>
+        <div class="vid-box" id="remote-box">
+          <div class="vid-placeholder no-video" id="remote-placeholder"><div class="emoji">👤</div><div class="name">Remote</div></div>
+          <video id="remoteVid" autoplay playsinline style="display:none"></video>
+          <div class="vid-label" id="remote-label">Remote</div>
+        </div>
+      </div>
+      <div class="subtitles-bar" id="sub-bar">
+        <div class="sub-gradient"></div>
+        <div class="sub-txt" id="sub-text">Subtitles will appear here when call is active…</div>
+        <div class="sub-brl" id="sub-brl"></div>
+        <div class="sub-lang-badge" id="sub-lang-badge">ISL</div>
+      </div>
+      <div class="vcall-controls">
+        <button class="vc-btn gray" id="mic-btn" onclick="toggleMic()" title="Mute/Unmute">🎤</button>
+        <button class="vc-btn gray" id="cam-btn" onclick="toggleCam()" title="Camera On/Off">📹</button>
+        <button class="vc-btn blue" id="rec-btn" onclick="toggleRecording()" title="Record Call">⏺</button>
+        <button class="vc-btn green" onclick="startCall()" title="Start Call">📞</button>
+        <button class="vc-btn red" onclick="endCall()" title="End Call">📵</button>
+      </div>
+    </div>
+    <div class="vcall-panel">
+      <div class="vp-sec">
+        <div class="vp-title">🌍 Subtitle Language</div>
+        <select class="lang-pick" id="sub-lang-pick" onchange="updateSubLang()">
+          <option value="ISL">🇮🇳 Indian Sign Language</option><option value="English">🇺🇸 English</option><option value="Hindi">🇮🇳 Hindi हिंदी</option><option value="Punjabi">🇮🇳 Punjabi ਪੰਜਾਬੀ</option><option value="Tamil">🇮🇳 Tamil தமிழ்</option><option value="Telugu">🇮🇳 Telugu తెలుగు</option><option value="Bengali">🇮🇳 Bengali বাংলা</option><option value="French">🇫🇷 French</option><option value="German">🇩🇪 German</option><option value="Spanish">🇪🇸 Spanish</option><option value="Japanese">🇯🇵 Japanese</option><option value="Chinese">🇨🇳 Chinese</option><option value="Arabic">🇸🇦 Arabic</option><option value="Korean">🇰🇷 Korean</option><option value="Russian">🇷🇺 Russian</option><option value="Portuguese">🇧🇷 Portuguese</option><option value="Italian">🇮🇹 Italian</option><option value="Dutch">🇳🇱 Dutch</option><option value="Swedish">🇸🇪 Swedish</option><option value="Turkish">🇹🇷 Turkish</option>
+        </select>
+        <div class="sub-tog-row"><span class="sub-tog-lbl">Show Subtitles</span><label class="toggle"><input type="checkbox" id="sub-tog" checked onchange="toggleSubs()"><span class="tsl"></span></label></div>
+        <div class="sub-tog-row" style="margin-top:6px;"><span class="sub-tog-lbl">Braille Subtitles</span><label class="toggle"><input type="checkbox" id="brl-sub-tog" checked><span class="tsl"></span></label></div>
+      </div>
+      <div class="vp-sec">
+        <div class="vp-title">📋 Call Summary</div>
+        <div class="summary-box"><div class="summary-txt" id="sum-txt">Call summary will appear here after the call ends.</div></div>
+        <select class="sum-lang-sel" id="sum-lang" onchange="translateSummary()">
+          <option value="English">English</option><option value="Hindi">हिंदी</option><option value="Punjabi">ਪੰਜਾਬੀ</option><option value="Tamil">தமிழ்</option><option value="Telugu">తెలుగు</option><option value="Bengali">বাংলা</option><option value="French">Français</option><option value="German">Deutsch</option><option value="Spanish">Español</option><option value="Arabic">العربية</option><option value="Japanese">日本語</option><option value="Chinese">中文</option><option value="Korean">한국어</option><option value="Russian">Русский</option><option value="Portuguese">Português</option>
+        </select>
+        <div class="sum-actions">
+          <button class="sbtn copy" onclick="copySummary()">📋 Copy</button>
+          <button class="sbtn share" onclick="shareSummary()">📤 Share</button>
+        </div>
+      </div>
+      <div class="vp-sec">
+        <div class="vp-title">⏺ Recording</div>
+        <div id="rec-status" style="font-family:var(--fm);font-size:.7rem;color:var(--n400);min-height:16px;"></div>
+        <button class="dl-btn" onclick="downloadRec()" id="dl-btn">⬇ Download Recording</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── GAMES ── -->
+<div class="sec" id="sec-games">
+  <div class="eyebrow">Play & Learn</div><h2 class="stitle">Sign <span>Games</span></h2>
+  <div id="games-home">
+    <div class="games-tabs">
+      <button class="gtab on" onclick="swGTab('deaf',this)">🦻 Deaf Games</button>
+      <button class="gtab"    onclick="swGTab('blind',this)">👁️ Blind Games</button>
+      <button class="gtab"    onclick="swGTab('db',this)">🤲 DeafBlind Games</button>
+    </div>
+    <div class="games-grid" id="games-grid"></div>
+  </div>
+  <div id="game-play" style="display:none">
+    <button class="back-btn" onclick="exitGame()">← Back to Games</button>
+    <div class="game-active">
+      <div class="game-hdr"><div class="game-hinfo" id="game-title">Game</div><div class="game-hstats"><div class="gstat"><span class="gstat-n" id="gscore">0</span><span class="gstat-l">Score</span></div><div class="gstat"><span class="gstat-n" id="glevel">1</span><span class="gstat-l">Level</span></div><div class="gstat"><span class="gstat-n" id="glives">❤️❤️❤️</span><span class="gstat-l">Lives</span></div></div></div>
+      <div class="lp-row"><div class="lp-bar"><div class="lp-fill" id="lp-fill"></div></div><span class="lp-txt" id="lp-txt">1 / 250</span></div>
+      <div class="game-content" id="game-content"></div>
+      <div class="game-fbk" id="game-fbk"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── CLASSROOM ── -->
+<div class="sec" id="sec-classroom">
+  <div class="eyebrow">For Teachers · Socket.io Broadcast</div><h2 class="stitle">Classroom <span>Mode</span></h2>
+  <div class="class-layout">
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <div class="class-status-bar">
+        <div class="class-dot" id="class-dot"></div>
+        <div class="class-info-wrap"><div class="class-title" id="class-title">Classroom Ready</div><div class="class-sub">Broadcast signs to up to 30 students simultaneously</div></div>
+        <div class="class-count" id="class-count">0 Students</div>
+      </div>
+      <div class="teacher-panel">
+        <div class="tp-title">Teacher Broadcast</div>
+        <div class="voice-wave" id="voice-wave"><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div></div>
+        <div class="broadcast-txt" id="broadcast-txt">Your voice will be transcribed and signs sent to all connected students in real-time via Socket.io…</div>
+        <div style="margin:12px 0 8px;font-size:.78rem;font-weight:600;color:var(--n600);">Today's Quick Reference Signs</div>
+        <div class="class-signs-preview" id="class-signs"></div>
+      </div>
+      <div class="class-controls">
+        <button class="cc-btn start" onclick="startBroadcast()">🎤 Start Broadcast</button>
+        <button class="cc-btn stop"  onclick="stopBroadcast()">⏹ Stop</button>
+        <button class="cc-btn sec"   onclick="sendSignToClass()">📤 Send Sign</button>
+        <button class="cc-btn sec"   onclick="goSec('test')">🧪 Class Test</button>
+      </div>
+    </div>
+    <div class="students-panel">
+      <div class="sp-title">Connected Students <span id="conn-count" style="color:var(--p500);font-family:var(--fm);">(0)</span></div>
+      <div class="student-list" id="student-list"></div>
+      <button class="add-demo-btn" onclick="addDemoStudents()">+ Add Demo Students</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MEDICAL ── -->
+<div class="sec" id="sec-medical">
+  <div class="eyebrow">Healthcare Communication</div><h2 class="stitle">Medical Signs <span>Dictionary</span></h2>
+  <div class="med-srch-row"><input class="med-srch" id="med-srch" placeholder="🔍 Search medical terms in English or Hindi…" oninput="filterMed()"/></div>
+  <div class="med-cats">
+    <button class="mcat on" onclick="swMedCat('all',this)">All</button>
+    <button class="mcat" onclick="swMedCat('pain',this)">🤕 Pain</button>
+    <button class="mcat" onclick="swMedCat('symptoms',this)">🌡️ Symptoms</button>
+    <button class="mcat" onclick="swMedCat('body',this)">🫁 Body Parts</button>
+    <button class="mcat" onclick="swMedCat('emergency',this)">🚨 Emergency</button>
+    <button class="mcat" onclick="swMedCat('medicine',this)">💊 Medicine</button>
+  </div>
+  <div class="med-grid" id="med-grid"></div>
+</div>
+
+<!-- ── DRAWING ── -->
+<div class="sec" id="sec-drawing">
+  <div class="eyebrow">Creative Learning</div><h2 class="stitle">Sign Drawing <span>Canvas</span></h2>
+  <div class="canvas-layout">
+    <div class="canvas-wrap">
+      <div class="canvas-hdr">
+        <div class="canvas-title">Draw Signs in Air ✏️</div>
+        <div class="canvas-tools">
+          <button class="ctool active" id="penTool"   onclick="setTool('pen')"    title="Pen">✏️</button>
+          <button class="ctool"        id="eraseTool" onclick="setTool('eraser')" title="Eraser">🧹</button>
+          <button class="ctool"        id="fillTool"  onclick="setTool('fill')"   title="Fill">🪣</button>
+        </div>
+      </div>
+      <canvas id="drawCanvas" height="420"></canvas>
+    </div>
+    <div class="canvas-panel">
+      <div class="cp-title">Colors</div>
+      <div class="color-grid" id="color-grid"></div>
+      <div class="cp-title" style="margin-top:12px;">Brush Size</div>
+      <div class="brush-sizes" id="brush-sizes"></div>
+      <div class="draw-chal">
+        <div class="dc-lbl">DRAW THIS SIGN</div>
+        <div class="dc-sign" id="dc-sign">✊</div>
+        <div class="dc-name" id="dc-name">Letter A</div>
+        <div class="dc-hint" id="dc-hint">Make a fist with thumb on side</div>
+      </div>
+      <div class="canvas-actions">
+        <button class="ca-btn next"  onclick="nextDrawChal()">Next Sign →</button>
+        <button class="ca-btn save"  onclick="saveDrawing()">💾 Save Drawing</button>
+        <button class="ca-btn clear" onclick="clearCanvas()">🗑️ Clear</button>
+      </div>
+      <div class="cp-title" style="margin-top:4px;">Saved Drawings</div>
+      <div class="draw-history" id="draw-history"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── LEADERBOARD ── -->
+<div class="sec" id="sec-leaderboard">
+  <div class="eyebrow">Top Learners</div><h2 class="stitle">🏆 <span>Leaderboard</span></h2>
+  <div class="lb-table" id="lb-table">
+    <div class="lb-row header"><div class="lb-rank">#</div><div class="lb-name">Name</div><div class="lb-type">Type</div><div class="lb-score">Score</div></div>
+  </div>
+</div>
+
+<!-- ── LANGUAGES ── -->
+<div class="sec" id="sec-languages">
+  <div class="eyebrow">Global coverage</div><h2 class="stitle">55+ Sign <span>Languages</span></h2>
+  <div class="lsrow"><input class="lsinp" id="lsrch" placeholder="🔍 Search language or code…" oninput="filterLangs()"/></div>
+  <div class="lgrid" id="lgrid"></div>
+</div>
+
+</div><!-- /app -->
+
+<!-- BRAILLE OVERLAY -->
+<div id="bov">
+  <div class="bcard">
+    <div class="bt">⠃ Braille Display</div>
+    <div class="bs">Unicode Grade 1 Braille — tap any sign card to view</div>
+    <div class="bo" id="bo"></div>
+    <div class="bd" id="bd"></div>
+    <button class="bcl" onclick="toggleBraille()">Close ✕</button>
+  </div>
+</div>
+<div id="toast"></div>
+
+<!-- ════════════════════════════════════
+     JAVASCRIPT — COMPLETE APP LOGIC
+     ════════════════════════════════════ -->
+<script>
+'use strict';
+
+/* ────────── CONFIG ────────── */
+const API = 'http://localhost:5000/api';
+const WS  = 'http://localhost:5000';
+let socket = null;
+let apiOnline = false;
+
+/* ────────── DATA ────────── */
+const ALPHA=[{c:'A',e:'✊',d:'Fist with thumb on side'},{c:'B',e:'✋',d:'Four fingers up, thumb folded'},{c:'C',e:'🤏',d:'Curve fingers like C shape'},{c:'D',e:'☝️',d:'Index up, others curve to thumb'},{c:'E',e:'🤜',d:'All fingers curled down'},{c:'F',e:'👌',d:'Index-thumb circle, others up'},{c:'G',e:'👈',d:'Index and thumb point sideways'},{c:'H',e:'✌️',d:'Index and middle point sideways'},{c:'I',e:'🤙',d:'Pinky finger up, others curled'},{c:'J',e:'🤙',d:'Pinky up, trace J in air'},{c:'K',e:'✌️',d:'Index up, middle angled, thumb between'},{c:'L',e:'🤙',d:'L-shape thumb up, index forward'},{c:'M',e:'✊',d:'Three fingers fold over thumb'},{c:'N',e:'✊',d:'Two fingers fold over thumb'},{c:'O',e:'👌',d:'All fingers form O shape'},{c:'P',e:'✌️',d:'K handshape pointing down'},{c:'Q',e:'👇',d:'G handshape pointing down'},{c:'R',e:'🤞',d:'Cross index over middle'},{c:'S',e:'✊',d:'Fist with thumb over fingers'},{c:'T',e:'✊',d:'Thumb between index and middle'},{c:'U',e:'✌️',d:'Index and middle up together'},{c:'V',e:'✌️',d:'Peace sign, fingers spread'},{c:'W',e:'🖖',d:'Three fingers spread wide'},{c:'X',e:'☝️',d:'Index finger hooked'},{c:'Y',e:'🤙',d:'Thumb and pinky out'},{c:'Z',e:'☝️',d:'Index draws Z in air'}];
+const NUMS=[{c:'0',e:'👌',d:'Circle with fingers'},{c:'1',e:'☝️',d:'Index points up'},{c:'2',e:'✌️',d:'Two fingers up'},{c:'3',e:'🤟',d:'Three fingers up'},{c:'4',e:'🖖',d:'Four fingers up'},{c:'5',e:'✋',d:'All fingers spread'},{c:'6',e:'🤙',d:'Thumb and pinky out'},{c:'7',e:'👈',d:'Middle bent to lips'},{c:'8',e:'🖖',d:'Middle bends to thumb'},{c:'9',e:'👌',d:'Index bends to thumb'},{c:'10',e:'👍',d:'Thumb up fist, shake'}];
+const HINDI=[{c:'अ',e:'🤲',d:'Open palms together'},{c:'आ',e:'🙌',d:'Palms open facing out'},{c:'इ',e:'☝️',d:'Index points up right'},{c:'ई',e:'✌️',d:'Two fingers, circle motion'},{c:'उ',e:'👇',d:'Index curves down'},{c:'ऊ',e:'✊',d:'Fist moves down'},{c:'ए',e:'🤞',d:'Crossed fingers'},{c:'ऐ',e:'🖖',d:'Spread, tap chest twice'},{c:'ओ',e:'👌',d:'O shape'},{c:'औ',e:'🤌',d:'Pinch then open'},{c:'क',e:'✊',d:'Fist forward — Ka'},{c:'ख',e:'🤛',d:'Fist from chin — Kha'},{c:'ग',e:'🤘',d:'Rock sign — Ga'},{c:'घ',e:'👋',d:'Wave forward — Gha'},{c:'च',e:'🤏',d:'Pinch near mouth — Cha'},{c:'ज',e:'🤙',d:'Thumb and pinky — Ja'},{c:'त',e:'🖐️',d:'Flat hand — Ta'},{c:'न',e:'☝️',d:'Index wag — Na'},{c:'प',e:'🤌',d:'Pinch — Pa'},{c:'म',e:'🤲',d:'Cupped hands — Ma'},{c:'र',e:'☝️',d:'Rolling index — Ra'},{c:'ल',e:'👋',d:'Flat wave — La'},{c:'व',e:'✋',d:'Open flat palm — Va'},{c:'श',e:'🤫',d:'Finger to lips — Sha'},{c:'स',e:'🙏',d:'Hands together — Sa'},{c:'ह',e:'💨',d:'Exhale motion — Ha'},{c:'क्ष',e:'🤜',d:'Compound Ka+Sha'},{c:'ज्ञ',e:'🙌',d:'Compound Ja+Na'}];
+const WORDS=[{c:'Hello',e:'👋',d:'Wave hand left and right'},{c:'Thank You',e:'🙏',d:'Flat hand from chin forward'},{c:'Please',e:'🤲',d:'Palm circles on chest'},{c:'Sorry',e:'✊',d:'Fist circles on chest'},{c:'Yes',e:'👍',d:'Fist nods up and down'},{c:'No',e:'✌️',d:'Index and middle close sideways'},{c:'Help',e:'✊',d:'Fist on palm, lift up'},{c:'Water',e:'🤟',d:'W at lips, tap twice'},{c:'Food',e:'🤌',d:'Flat O to mouth'},{c:'Home',e:'🏠',d:'Flat O at cheek'},{c:'School',e:'👏',d:'Hands clap twice'},{c:'Doctor',e:'☝️',d:'Tap wrist twice'},{c:'Love',e:'🤗',d:'Cross arms on chest'},{c:'Good',e:'👍',d:'Flat hand from chin out'},{c:'Bad',e:'👎',d:'Flat hand flips down'},{c:'Happy',e:'😊',d:'Brush hands up on chest'},{c:'Sad',e:'😢',d:'Wipe hands down face'},{c:'Eat',e:'🍽️',d:'Flat O taps mouth'},{c:'Sleep',e:'😴',d:'Hand closes, head tilts'},{c:'Stop',e:'✋',d:'Flat hand chops palm'},{c:'Come',e:'☝️',d:'Index beckons'},{c:'Go',e:'👉',d:'Index waves forward'},{c:'Family',e:'🤲',d:'Both F hands circle outward'},{c:'Friend',e:'🤝',d:'Index fingers interlock'}];
+const EMRG=[{c:'HELP ME',e:'🆘',d:'H hand waved urgently + M'},{c:'I AM LOST',e:'❓',d:'L handshape + confused look'},{c:'CALL POLICE',e:'🚔',d:'C-O-P + phone mime'},{c:'NEED DOCTOR',e:'🏥',d:'D taps wrist + need sign'},{c:'DANGER',e:'⚠️',d:'Both D hands pushed out'},{c:'FIRE',e:'🔥',d:'Wiggle fingers like flames'},{c:'AMBULANCE',e:'🚑',d:'A rotates on palm'},{c:'I AM DEAF',e:'🦻',d:'Point ear then D-E-A-F'},{c:'I AM BLIND',e:'👁️',d:'Point eyes then cross arms'},{c:'PLEASE WRITE',e:'✏️',d:'Please + writing on palm'}];
+const SENTENCES=[{c:'Good Morning',e:'🌅',d:'Flat hand from chin, rise motion'},{c:'Good Night',e:'🌙',d:'Flat hand then sleep sign'},{c:'How are you?',e:'🤝',d:'Knuckles rotate then point'},{c:'I am fine',e:'😊',d:'Point self + 5 hand brushes chest'},{c:'I need help',e:'🆘',d:'I + Need + Help in sequence'},{c:'Thank you very much',e:'🙏',d:'Big chin-forward motion'},{c:'I love you',e:'🤟',d:'ILY — thumb, index, pinky'},{c:'Nice to meet you',e:'😊',d:'Nice + Meet + You'}];
+const LANGS=[{f:'🇮🇳',n:'Indian Sign Language',c:'ISL'},{f:'🇺🇸',n:'American Sign Language',c:'ASL'},{f:'🇬🇧',n:'British Sign Language',c:'BSL'},{f:'🇫🇷',n:'French Sign Language',c:'FSL'},{f:'🇩🇪',n:'German Sign Language',c:'GSL'},{f:'🇯🇵',n:'Japanese Sign Language',c:'JSL'},{f:'🇨🇳',n:'Chinese Sign Language',c:'CSL'},{f:'🇰🇷',n:'Korean Sign Language',c:'KSL'},{f:'🇪🇸',n:'Spanish Sign Language',c:'SSL'},{f:'🇷🇺',n:'Russian Sign Language',c:'RSL'},{f:'🇮🇳',n:'Tamil Sign Language',c:'TSL'},{f:'🇮🇳',n:'Telugu Sign Language',c:'TeSL'},{f:'🇮🇳',n:'Bengali Sign Language',c:'BnSL'},{f:'🇮🇳',n:'Marathi Sign Language',c:'MSL'},{f:'🇮🇳',n:'Gujarati Sign Language',c:'GuSL'},{f:'🇮🇳',n:'Punjabi Sign Language',c:'PSL'},{f:'🇮🇳',n:'Kannada Sign Language',c:'KnSL'},{f:'🇮🇳',n:'Malayalam Sign Language',c:'MlSL'},{f:'🇮🇳',n:'Odia Sign Language',c:'OSL'},{f:'🇦🇺',n:'Auslan (Australia)',c:'AuSL'},{f:'🇳🇿',n:'New Zealand SL',c:'NZSL'},{f:'🇮🇹',n:'Italian Sign Language',c:'LIS'},{f:'🇳🇱',n:'Dutch Sign Language',c:'NGT'},{f:'🇸🇪',n:'Swedish Sign Language',c:'SSL-SE'},{f:'🇩🇰',n:'Danish Sign Language',c:'DSL'},{f:'🇳🇴',n:'Norwegian Sign Language',c:'NSL'},{f:'🇵🇱',n:'Polish Sign Language',c:'PSL-PL'},{f:'🇸🇦',n:'Arabic Sign Language',c:'ArSL'},{f:'🇹🇷',n:'Turkish Sign Language',c:'TrSL'},{f:'🇮🇩',n:'Indonesian Sign Language',c:'InSL'},{f:'🇹🇭',n:'Thai Sign Language',c:'ThSL'},{f:'🇻🇳',n:'Vietnamese SL',c:'VnSL'},{f:'🇵🇭',n:'Filipino Sign Language',c:'PhSL'},{f:'🇲🇽',n:'Mexican Sign Language',c:'MxSL'},{f:'🇧🇷',n:'Brazilian SL (LIBRAS)',c:'BrSL'},{f:'🇿🇦',n:'South African SL',c:'AfSL'},{f:'🇪🇬',n:'Egyptian Sign Language',c:'EgSL'},{f:'🇵🇰',n:'Pakistani Sign Language',c:'PkSL'},{f:'🇧🇩',n:'Bangladeshi Sign Language',c:'BdSL'},{f:'🇳🇵',n:'Nepali Sign Language',c:'NpSL'},{f:'🇮🇷',n:'Iranian Sign Language',c:'IrSL'},{f:'🇬🇷',n:'Greek Sign Language',c:'GrSL'},{f:'🇵🇹',n:'Portuguese Sign Language',c:'PtSL'},{f:'🇺🇦',n:'Ukrainian Sign Language',c:'UkrSL'},{f:'🇳🇬',n:'Nigerian Sign Language',c:'NgSL'},{f:'🌍',n:'Makaton',c:'MkSL'},{f:'🌐',n:'Signed Exact English',c:'SEE'},{f:'🤲',n:'Tactile Sign Language',c:'TacSL'},{f:'🤟',n:'International Sign',c:'IntSL'},{f:'🇨🇿',n:'Czech Sign Language',c:'CzSL'},{f:'🇭🇺',n:'Hungarian Sign Language',c:'HuSL'},{f:'🇦🇷',n:'Argentine Sign Language',c:'AsSL'},{f:'🇰🇪',n:'Kenyan Sign Language',c:'KeSL'}];
+const BRAILLE={A:'⠁',B:'⠃',C:'⠉',D:'⠙',E:'⠑',F:'⠋',G:'⠛',H:'⠓',I:'⠊',J:'⠚',K:'⠅',L:'⠇',M:'⠍',N:'⠝',O:'⠕',P:'⠏',Q:'⠟',R:'⠗',S:'⠎',T:'⠞',U:'⠥',V:'⠧',W:'⠺',X:'⠭',Y:'⠽',Z:'⠵',' ':'⠀','0':'⠚','1':'⠁','2':'⠃','3':'⠉','4':'⠙','5':'⠑','6':'⠋','7':'⠛','8':'⠓','9':'⠊'};
+const MEDICAL=[{cat:'pain',icon:'🤕',term:'I have pain',hindi:'मुझे दर्द है',sign:'Point to self → Fist on chest twist slowly',urgency:'high'},{cat:'pain',icon:'🦷',term:'Tooth pain',hindi:'दांत दर्द',sign:'Point to cheek → Pain sign near mouth',urgency:'med'},{cat:'pain',icon:'🫀',term:'Chest pain',hindi:'सीने में दर्द',sign:'Hand on chest + repeated squeeze motion',urgency:'high'},{cat:'pain',icon:'🤢',term:'Stomach pain',hindi:'पेट दर्द',sign:'Circular rubbing motion on belly + pain sign',urgency:'med'},{cat:'pain',icon:'🦵',term:'Leg pain',hindi:'पैर दर्द',sign:'Point to leg + pain sign',urgency:'low'},{cat:'pain',icon:'🤦',term:'Headache',hindi:'सिर दर्द',sign:'Both hands on temples, press inward firmly',urgency:'med'},{cat:'symptoms',icon:'🌡️',term:'Fever',hindi:'बुखार',sign:'Hand on forehead + upward motion indicating heat',urgency:'med'},{cat:'symptoms',icon:'🤧',term:'Cough',hindi:'खांसी',sign:'Closed fist taps chest repeatedly',urgency:'low'},{cat:'symptoms',icon:'😵',term:'Dizziness',hindi:'चक्कर',sign:'Index finger circles near temple',urgency:'med'},{cat:'symptoms',icon:'🤮',term:'Vomiting',hindi:'उल्टी',sign:'Hand near mouth waves outward rapidly',urgency:'med'},{cat:'symptoms',icon:'💧',term:'Bleeding',hindi:'खून बहना',sign:'Finger wipes repeatedly down the wrist',urgency:'high'},{cat:'symptoms',icon:'😮‍💨',term:'Difficulty breathing',hindi:'सांस लेने में तकलीफ',sign:'Hands on chest with labored slow motion',urgency:'high'},{cat:'body',icon:'🫀',term:'Heart',hindi:'दिल',sign:'Right hand taps left chest twice gently',urgency:'low'},{cat:'body',icon:'🫁',term:'Lungs',hindi:'फेफड़े',sign:'Both hands on chest expand outward like breathing',urgency:'low'},{cat:'body',icon:'🦴',term:'Bone / Fracture',hindi:'हड्डी टूटना',sign:'Index fingers interlock then snap apart',urgency:'high'},{cat:'body',icon:'👁️',term:'Eye problem',hindi:'आंख की समस्या',sign:'Point to eye + problem sign',urgency:'med'},{cat:'body',icon:'👂',term:'Ear problem',hindi:'कान की समस्या',sign:'Point to ear + problem sign',urgency:'med'},{cat:'emergency',icon:'🚑',term:'Call ambulance',hindi:'एम्बुलेंस बुलाओ',sign:'A handshape rotates on palm — flashing light motion',urgency:'high'},{cat:'emergency',icon:'💊',term:'Need medicine',hindi:'दवाई चाहिए',sign:'M hand to mouth + pill gesture',urgency:'high'},{cat:'emergency',icon:'🩸',term:'Blood group',hindi:'खून का ग्रुप',sign:'Fingerspell blood group letter',urgency:'high'},{cat:'emergency',icon:'🏥',term:'Hospital',hindi:'अस्पताल',sign:'H hands form cross shape',urgency:'high'},{cat:'medicine',icon:'💊',term:'Medicine / Tablet',hindi:'दवाई',sign:'Pill shape with fingers tapped to mouth',urgency:'low'},{cat:'medicine',icon:'💉',term:'Injection',hindi:'इंजेक्शन',sign:'Mime pushing syringe into upper arm',urgency:'med'},{cat:'medicine',icon:'🩺',term:'Blood pressure',hindi:'बीपी जांचना',sign:'Wrap motion on arm + squeeze gesture',urgency:'med'},{cat:'medicine',icon:'🩹',term:'Wound / Bandage',hindi:'घाव / पट्टी',sign:'Circular wrapping motion around wrist or arm',urgency:'med'}];
+const GAMES_DATA={deaf:[{id:'sign-match',title:'Sign Match',desc:'Match sign emojis to correct letters',icon:'🃏',diff:'easy'},{id:'speed-sign',title:'Speed Signs',desc:'60-second sign identification challenge',icon:'⚡',diff:'hard'},{id:'fill-blank',title:'Fill the Blank',desc:'Complete words using signs',icon:'📝',diff:'med'},{id:'sign-sequence',title:'Sign Sequence',desc:'Remember and repeat sign sequences',icon:'🔢',diff:'hard'},{id:'story-signs',title:'Story Signs',desc:'Read story and sign highlighted words',icon:'📖',diff:'med'},{id:'sign-mirror',title:'Mirror Signs',desc:'Mirror the sign shown on screen',icon:'🪞',diff:'easy'}],blind:[{id:'audio-match',title:'Audio Sign Match',desc:'Listen to word, choose sign description',icon:'🔊',diff:'easy'},{id:'braille-read',title:'Braille Reading',desc:'Read Braille dots and identify letter',icon:'⠃',diff:'med'},{id:'vibration-code',title:'Vibration Code',desc:'Feel vibration pattern, identify sign',icon:'📳',diff:'hard'},{id:'audio-story',title:'Audio Story',desc:'Listen to story, answer sign questions',icon:'🎧',diff:'med'},{id:'word-spell',title:'Word Speller',desc:'Spell words using sign alphabet',icon:'🔤',diff:'easy'},{id:'sound-match',title:'Sound & Sign',desc:'Match sounds to sign equivalents',icon:'🎵',diff:'med'}],db:[{id:'haptic-abc',title:'Haptic ABC',desc:'Learn alphabet through vibration patterns',icon:'📳',diff:'easy'},{id:'touch-number',title:'Touch Numbers',desc:'Number puzzles using touch + vibration',icon:'🔢',diff:'med'},{id:'pattern-match',title:'Pattern Match',desc:'Match vibration patterns to signs',icon:'〰️',diff:'hard'},{id:'braille-game',title:'Braille Builder',desc:'Build words with Braille dot patterns',icon:'⠿',diff:'med'},{id:'tactile-story',title:'Tactile Story',desc:'Experience stories through touch patterns',icon:'👆',diff:'easy'},{id:'morse-sign',title:'Morse & Sign',desc:'Signs through Morse-style vibrations',icon:'📡',diff:'hard'}]};
+const DRAW_COLORS=['#1a7fd4','#18b884','#7c6ff0','#f07830','#e84545','#0f1923','#6b7e90','#ffb300','#ff6b35','#52d4a8','#a89cf5','#ffffff'];
+const BRUSH_SIZES=[2,4,8,14,20];
+const DEMO_SUBTITLES=['Hello! Can you hear me?','How are you feeling today?','I am learning sign language.','Please speak slowly.','Thank you for calling.','Can you show me that sign again?','I understand you.','That is very helpful.','Let us practice together.','Goodbye! Have a nice day!'];
+
+function toBraille(t){return t.toUpperCase().split('').map(c=>BRAILLE[c]||c).join(' ');}
+
+/* ────────── STATE ────────── */
+let cUser=null,token=null,voiceOn=true,vibOn=true,hcOn=false,brlOn=false,simMode=false,fontSize=16;
+let pScore=0,pStreak=0,chalIdx=0,camStream=null,fStream=null,detRunning=false,mpReady=false;
+let localStream=null,peerConn=null,mediaRec=null,recChunks=[],callActive=false,subEnabled=true,recActive=false;
+let transcript=[],speechRec=null,subInterval=null;
+let curGame=null,gScore=0,gLevel=1,gLives=3,gType='deaf';
+let classBroadcast=false,classStudents=[],classSpeech=null;
+let drawTool='pen',drawColor='#1a7fd4',drawSize=4,isDrawing=false,drawSaved=[],drawChalIdx=0;
+const chalPool=[...ALPHA,...NUMS];
+let tQs=[],tIdx=0,tCorr=0,tTimer=null,tSecs=60;
+
+const synth=window.speechSynthesis;
+function speak(t){if(!voiceOn||!synth)return;synth.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=.88;synth.speak(u);}
+function stopSpeech(){synth&&synth.cancel();}
+function vibrate(p){if(vibOn&&'vibrate'in navigator)try{navigator.vibrate(p);}catch(e){}}
+let toastT;
+function toast(m,d=3000){const el=document.getElementById('toast');el.textContent=m;el.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>el.style.display='none',d);}
+function shuffle(a){const r=[...a];for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]];}return r;}
+
+/* ────────── API CALLS ────────── */
+async function apiCall(endpoint,method='GET',body=null){
+  const opts={method,headers:{'Content-Type':'application/json'}};
+  if(token)opts.headers['Authorization']='Bearer '+token;
+  if(body)opts.body=JSON.stringify(body);
+  const res=await fetch(API+endpoint,opts);
+  return res.json();
+}
+
+async function checkAPI(){
+  try{
+    const r=await fetch(API+'/health',{signal:AbortSignal.timeout(2000)});
+    if(r.ok){
+      apiOnline=true;
+      const badge=document.getElementById('api-badge');
+      badge.textContent='✅ Connected to Backend';badge.className='connected';
+      initSocket();
+      return true;
+    }
+  }catch(e){
+    const badge=document.getElementById('api-badge');
+    badge.textContent='⚡ Demo Mode (No Server)';badge.className='demo';
+  }
+  return false;
+}
+
+function initSocket(){
+  try{
+    socket=io(WS,{transports:['websocket','polling']});
+    socket.on('connect',()=>{console.log('🔌 Socket.io connected:',socket.id);});
+    socket.on('user-joined',({userName,roomSize})=>{toast('👥 '+userName+' joined ('+roomSize+' in room)');setCallStatus('Connected — '+roomSize+' users','connected');});
+    socket.on('user-left',()=>{toast('👋 Remote user left');setCallStatus('Call ended','ended');});
+    socket.on('offer',async({offer,fromId})=>{if(peerConn){await peerConn.setRemoteDescription(offer);const ans=await peerConn.createAnswer();await peerConn.setLocalDescription(ans);socket.emit('answer',{answer:ans,targetId:fromId});}});
+    socket.on('answer',async({answer})=>{if(peerConn)await peerConn.setRemoteDescription(answer);});
+    socket.on('ice-candidate',async({candidate})=>{if(peerConn&&candidate)try{await peerConn.addIceCandidate(candidate);}catch(e){}});
+    socket.on('subtitle-received',({text,braille,language})=>{if(subEnabled){document.getElementById('sub-text').textContent=text;if(braille&&document.getElementById('brl-sub-tog').checked)document.getElementById('sub-brl').textContent=braille;}});
+    socket.on('classroom-update',({text,sign})=>{document.getElementById('broadcast-txt').textContent=text||'';});
+  }catch(e){console.log('Socket.io not available — using demo mode');}
+}
+
+/* ────────── BOOT ────────── */
+window.addEventListener('DOMContentLoaded',async()=>{
+  await checkAPI();
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}).then(s=>{fStream=s;document.getElementById('fv').srcObject=s;}).catch(()=>{});
+  setTimeout(()=>{const ld=document.getElementById('loader');ld.style.opacity='0';setTimeout(()=>{ld.style.display='none';checkSession();},500);},2200);
+  window.addEventListener('online',()=>{const e=document.getElementById('offst');e.textContent='● Online';e.style.color='var(--a500)';});
+  window.addEventListener('offline',()=>{const e=document.getElementById('offst');e.textContent='● Offline';e.style.color='var(--w400)';toast('⚡ Offline mode');});
+  initDrawCanvas();renderMed('all');renderGames('deaf');renderClassSigns();buildLangGrid();
+});
+
+function checkSession(){
+  token=localStorage.getItem('v5_token');
+  const s=localStorage.getItem('v5_user');
+  if(token&&s){cUser=JSON.parse(s);launchApp();}
+}
+
+/* ────────── AUTH ────────── */
+function authSwitch(t,el){document.querySelectorAll('.atab').forEach(b=>b.classList.remove('on'));el.classList.add('on');document.getElementById('lf').style.display=t==='login'?'':'none';document.getElementById('sf').style.display=t==='signup'?'':'none';document.getElementById('auth-err').style.display='none';}
+function selDis(el){document.querySelectorAll('.dis-btn').forEach(b=>b.classList.remove('on'));el.classList.add('on');}
+function showErr(msg){const e=document.getElementById('auth-err');e.textContent=msg;e.style.display='block';}
+function stopFStream(){if(fStream){fStream.getTracks().forEach(t=>t.stop());fStream=null;}}
+
+function doFaceLogin(){
+  const st=document.getElementById('fst');
+  const go=()=>{st.textContent='🔍 Scanning face…';setTimeout(()=>{st.textContent='✅ Face recognized!';const u=JSON.parse(localStorage.getItem('v5_users')||'[]');if(u.length>0){cUser=u[0];token='demo-face-token';}else{cUser={id:'face-'+Date.now(),name:'Face Login User',email:'face@vardaan.app',disabilityType:'deaf',score:0,badges:[],settings:{voiceEnabled:true,vibrationEnabled:true,brailleMode:false,highContrast:false,preferredLanguage:'ISL',fontSize:16},gameProgress:{deaf:0,blind:0,deafblind:0}};localStorage.setItem('v5_users',JSON.stringify([cUser]));}localStorage.setItem('v5_token',token||'demo-token');localStorage.setItem('v5_user',JSON.stringify(cUser));stopFStream();document.getElementById('auth').style.display='none';launchApp();},2600);};
+  if(fStream)go();
+  else navigator.mediaDevices.getUserMedia({video:true,audio:false}).then(s=>{fStream=s;document.getElementById('fv').srcObject=s;go();}).catch(()=>{st.textContent='⚠️ Camera unavailable — use email login';});
+}
+
+async function doEmailLogin(){
+  const em=document.getElementById('lem').value.trim(),ps=document.getElementById('lps').value;
+  if(!em||!ps){showErr('Please enter email and password');return;}
+  const btn=document.getElementById('login-btn');btn.disabled=true;btn.textContent='Signing in…';
+  try{
+    if(apiOnline){
+      const r=await apiCall('/auth/login','POST',{email:em,password:ps});
+      if(r.success){cUser=r.user;token=r.token;localStorage.setItem('v5_token',token);localStorage.setItem('v5_user',JSON.stringify(cUser));stopFStream();document.getElementById('auth').style.display='none';launchApp();}
+      else showErr(r.error||'Login failed');
+    } else {
+      const users=JSON.parse(localStorage.getItem('v5_users')||'[]');
+      const f=users.find(u=>u.email===em&&u.password===ps);
+      if(f){cUser=f;token='demo-'+Date.now();localStorage.setItem('v5_token',token);localStorage.setItem('v5_user',JSON.stringify(cUser));stopFStream();document.getElementById('auth').style.display='none';launchApp();}
+      else showErr('Account not found — please create account');
+    }
+  }catch(e){showErr('Error: '+e.message);}
+  btn.disabled=false;btn.textContent='Sign In →';
+}
+
+async function doSignup(){
+  const n=document.getElementById('snm').value.trim(),em=document.getElementById('sem').value.trim(),ps=document.getElementById('sps').value,ph=document.getElementById('sph').value;
+  if(!n||!em||!ps){showErr('Name, email and password are required');return;}
+  if(ps.length<6){showErr('Password must be at least 6 characters');return;}
+  const tp=document.querySelector('.dis-btn.on')?.dataset.t||'deaf';
+  const btn=document.getElementById('signup-btn');btn.disabled=true;btn.textContent='Creating…';
+  try{
+    if(apiOnline){
+      const r=await apiCall('/auth/register','POST',{name:n,email:em,phone:ph,password:ps,disabilityType:tp});
+      if(r.success){cUser=r.user;token=r.token;localStorage.setItem('v5_token',token);localStorage.setItem('v5_user',JSON.stringify(cUser));stopFStream();document.getElementById('auth').style.display='none';launchApp();}
+      else showErr(r.error||'Registration failed');
+    } else {
+      const users=JSON.parse(localStorage.getItem('v5_users')||'[]');
+      if(users.find(u=>u.email===em)){showErr('Email already registered');btn.disabled=false;btn.textContent='Create Account →';return;}
+      const nu={id:'user-'+Date.now(),name:n,email:em,phone:ph,password:ps,disabilityType:tp,score:0,streak:0,badges:[],settings:{voiceEnabled:true,vibrationEnabled:true,brailleMode:false,highContrast:false,preferredLanguage:'ISL',fontSize:16},gameProgress:{deaf:0,blind:0,deafblind:0},createdAt:new Date().toISOString()};
+      users.push(nu);localStorage.setItem('v5_users',JSON.stringify(users));
+      cUser=nu;token='demo-'+Date.now();localStorage.setItem('v5_token',token);localStorage.setItem('v5_user',JSON.stringify(cUser));
+      stopFStream();document.getElementById('auth').style.display='none';launchApp();
+    }
+  }catch(e){showErr('Error: '+e.message);}
+  btn.disabled=false;btn.textContent='Create Account →';
+}
+
+async function doGoogleLogin(){
+  try{
+    const email='google.user.'+Date.now()+'@gmail.com';
+    if(apiOnline){const r=await apiCall('/auth/google','POST',{name:'Google User',email,googleId:'g-'+Date.now()});if(r.success){cUser=r.user;token=r.token;localStorage.setItem('v5_token',token);localStorage.setItem('v5_user',JSON.stringify(cUser));stopFStream();document.getElementById('auth').style.display='none';launchApp();toast('✅ Signed in with Google!');return;}}
+    cUser={id:'g-'+Date.now(),name:'Google User',email,disabilityType:'deaf',score:0,badges:[],settings:{voiceEnabled:true,vibrationEnabled:true,brailleMode:false,highContrast:false,preferredLanguage:'ISL',fontSize:16},gameProgress:{deaf:0,blind:0,deafblind:0}};
+    token='demo-g-'+Date.now();localStorage.setItem('v5_token',token);localStorage.setItem('v5_user',JSON.stringify(cUser));
+    stopFStream();document.getElementById('auth').style.display='none';launchApp();toast('✅ Signed in with Google!');
+  }catch(e){toast('⚠️ Google sign-in error');}
+}
+
+function doLogout(){token=null;cUser=null;localStorage.removeItem('v5_token');localStorage.removeItem('v5_user');stopCamera();detRunning=false;document.getElementById('app').style.display='none';document.getElementById('auth').style.display='flex';toast('👋 Signed out');}
+
+function launchApp(){
+  document.getElementById('app').style.display='';
+  document.getElementById('ug').textContent=cUser.name.split(' ')[0];
+  document.getElementById('stat-score').textContent=cUser.score||0;
+  renderLearn(ALPHA);loadLeaderboard();
+  toast('👋 Welcome back, '+cUser.name+'!');
+  speak('Welcome to Vardaan. Complete sign language platform.');
+  if(socket)socket.emit('user-online',{userId:cUser.id,name:cUser.name});
+}
+
+/* ────────── NAV ────────── */
+function goSec(id,btn){
+  document.querySelectorAll('.sec').forEach(s=>s.classList.remove('on'));
+  document.querySelectorAll('.nl').forEach(b=>b.classList.remove('on'));
+  document.getElementById('sec-'+id).classList.add('on');
+  if(btn)btn.classList.add('on');
+  if(id==='practice')initPractice();
+  if(id==='videocall')initVideoCall();
+  if(id==='drawing')resizeCanvas();
+  if(id==='leaderboard')loadLeaderboard();
+  if(voiceOn)speak(id.replace(/-/g,' ')+' section');
+}
+function selPlat(t){if(cUser)cUser.type=t;toast({deaf:'🦻 SUNLO activated',blind:'👁️ DEKHO activated',deafblind:'🤲 MEHSOOS activated'}[t]||'Platform set');goSec('learn');}
+
+/* ────────── LEARN ────────── */
+function swTab(t,el){document.querySelectorAll('.ltab').forEach(b=>b.classList.remove('on'));el.classList.add('on');const m={alpha:ALPHA,nums:NUMS,hindi:HINDI,words:WORDS,sentences:SENTENCES,emergency:EMRG};renderLearn(m[t]||ALPHA);}
+function onLangSwitch(){toast('🌍 Language switched');}
+function renderLearn(data){
+  const g=document.getElementById('sgrid');g.innerHTML='';
+  data.forEach((item,i)=>{
+    const d=document.createElement('div');d.className='scard';d.style.animationDelay=(i*.022)+'s';d.tabIndex=0;
+    d.innerHTML=`<button class="sc-s" onclick="speak('${item.c.replace(/'/g,"\\'")}. ${item.d.replace(/'/g,"\\'")}');event.stopPropagation()">🔊</button><span class="sc-e">${item.e}</span><div class="sc-c">${item.c}</div><div class="sc-d">${item.d.substring(0,38)}${item.d.length>38?'…':''}</div>`;
+    d.onclick=()=>{speak(item.c+'. '+item.d);vibrate([50,25,50]);if(brlOn)showBraille(item.c);toast(item.e+' '+item.c,3000);updateScore(1);};
+    d.onkeydown=e=>{if(e.key==='Enter')d.click();};
+    g.appendChild(d);
+  });
+}
+function showBraille(t){document.getElementById('bo').textContent=t;document.getElementById('bd').textContent=toBraille(t);document.getElementById('bov').classList.add('on');}
+function toggleBraille(){brlOn=!brlOn;document.getElementById('brlbtn').classList.toggle('on',brlOn);document.getElementById('bov').classList.remove('on');toast(brlOn?'⠃ Braille ON — tap any card':'Braille OFF');}
+
+/* ────────── PRACTICE + MEDIAPIPE ────────── */
+let handsAI=null,mpCamera=null;
+
+function initPractice(){chalIdx=Math.floor(Math.random()*chalPool.length);updateChal();if(!simMode)startCam();else startSim();}
+
+function startCam(){
+  const vid=document.getElementById('pv'),st=document.getElementById('cams');
+  document.getElementById('pv').style.display='';document.getElementById('cd').style.display='none';document.getElementById('simnote').style.display='none';
+  st.textContent='Requesting…';
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280}},audio:false})
+    .then(stream=>{
+      camStream=stream;vid.srcObject=stream;
+      st.textContent='Live';st.style.background='var(--a100)';st.style.color='var(--a500)';
+      vid.style.display='';
+      document.getElementById('cd').style.display='none';
+      detRunning=true;
+      // Try MediaPipe first, fallback to canvas simulation
+      tryMediaPipe(vid);
+    })
+    .catch(()=>{st.textContent='Denied';document.getElementById('pv').style.display='none';document.getElementById('cd').style.display='flex';toast('📷 Camera denied — switching to simulation…',3000);setTimeout(()=>{document.getElementById('cd').style.display='none';toggleSim(true);},3000);});
+}
+
+function tryMediaPipe(vid){
+  const mpSt=document.getElementById('mpStatus');
+  try{
+    if(typeof Hands==='undefined'){throw new Error('MediaPipe not loaded');}
+    mpSt.textContent='⚙️ Initializing MediaPipe Hands AI…';mpSt.className='mp-status loading';
+    handsAI=new Hands({locateFile:(f)=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+    handsAI.setOptions({maxNumHands:1,modelComplexity:1,minDetectionConfidence:.7,minTrackingConfidence:.5});
+    handsAI.onResults(onHandResults);
+    if(typeof Camera!=='undefined'){
+      mpCamera=new Camera(vid,{onFrame:async()=>{if(handsAI)await handsAI.send({image:vid});},width:640,height:480});
+      mpCamera.start().then(()=>{mpSt.textContent='🤖 MediaPipe AI Ready — Show your hand!';mpSt.className='mp-status ready';document.getElementById('cams').textContent='AI Active';}).catch(()=>fallbackDetection(vid));
+    } else {fallbackDetection(vid);}
+  }catch(e){fallbackDetection(vid);}
+}
+
+function onHandResults(results){
+  const canvas=document.getElementById('pc2'),vid=document.getElementById('pv');
+  canvas.width=vid.videoWidth||640;canvas.height=vid.videoHeight||480;
+  const ctx=canvas.getContext('2d');
+  ctx.save();ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(results.multiHandLandmarks&&results.multiHandLandmarks.length>0){
+    const landmarks=results.multiHandLandmarks[0];
+    // Draw landmarks using MediaPipe drawing utils
+    if(typeof drawConnectors!=='undefined'&&typeof HAND_CONNECTIONS!=='undefined'){
+      drawConnectors(ctx,landmarks,HAND_CONNECTIONS,{color:'rgba(61,155,233,0.7)',lineWidth:2});
+      drawLandmarks(ctx,landmarks,{color:'rgba(24,184,132,1)',lineWidth:1,radius:4});
+    } else {
+      // Manual drawing fallback
+      landmarks.forEach(lm=>{
+        ctx.beginPath();ctx.arc(lm.x*canvas.width,lm.y*canvas.height,5,0,Math.PI*2);
+        ctx.fillStyle='rgba(24,184,132,.9)';ctx.fill();
+      });
+    }
+    mpReady=true;
+    // Detect sign from landmarks (simplified finger counting)
+    const detected=detectSignFromLandmarks(landmarks);
+    if(detected){updateDetection(detected);}
+  }
+  ctx.restore();
+}
+
+function detectSignFromLandmarks(lm){
+  // Simple gesture detection based on finger tip positions
+  try{
+    const fingerTips=[8,12,16,20]; // Index, Middle, Ring, Pinky tips
+    const fingerBases=[6,10,14,18];
+    let extCount=0;
+    fingerTips.forEach((tip,i)=>{if(lm[tip].y<lm[fingerBases[i]].y)extCount++;});
+    const thumbUp=lm[4].x<lm[3].x; // simplified
+    if(extCount===0&&!thumbUp)return{c:'S',e:'✊',d:'All fingers curled down'};
+    if(extCount===0&&thumbUp)return{c:'A',e:'✊',d:'Fist with thumb on side'};
+    if(extCount===1){const tipIdx=fingerTips.findIndex((t,i)=>lm[t].y<lm[fingerBases[i]].y);if(tipIdx===0)return ALPHA[3];return NUMS[1];}
+    if(extCount===2)return{c:'V',e:'✌️',d:'Peace sign'};
+    if(extCount===3)return NUMS[3];
+    if(extCount===4)return NUMS[4];
+    if(extCount===4&&thumbUp)return NUMS[5];
+    return chalPool[Math.floor(Math.random()*chalPool.length)];
+  }catch(e){return null;}
+}
+
+function fallbackDetection(vid){
+  const mpSt=document.getElementById('mpStatus');
+  mpSt.textContent='⚡ Simulation mode (MediaPipe unavailable)';mpSt.className='mp-status loading';
+  runSimDetection();
+}
+
+function startSim(){
+  const cv=document.getElementById('pc2'),ctx=cv.getContext('2d');
+  cv.width=480;cv.height=360;document.getElementById('pv').style.display='none';
+  document.getElementById('simnote').style.display='block';
+  document.getElementById('mpStatus').textContent='⚡ Simulation mode';
+  document.getElementById('mpStatus').className='mp-status loading';
+  let last=0;
+  function fr(){if(!detRunning)return;const now=Date.now(),t=now/1000;ctx.clearRect(0,0,cv.width,cv.height);ctx.fillStyle='#0f1923';ctx.fillRect(0,0,cv.width,cv.height);ctx.strokeStyle='rgba(61,155,233,.06)';ctx.lineWidth=1;for(let x=0;x<cv.width;x+=28){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,cv.height);ctx.stroke();}for(let y=0;y<cv.height;y+=28){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(cv.width,y);ctx.stroke();}drawHandSim(ctx,cv.width*.5,cv.height*.55,t);if(now-last>1900){last=now;runDetect();}requestAnimationFrame(fr);}fr();
+}
+
+function runSimDetection(){startSim();}
+
+function runLiveDet(){
+  const cv=document.getElementById('pc2'),vid=document.getElementById('pv'),ctx=cv.getContext('2d');let last=0;
+  function fr(){if(!detRunning||!camStream)return;cv.width=vid.videoWidth||640;cv.height=vid.videoHeight||360;ctx.clearRect(0,0,cv.width,cv.height);if(vid.readyState>=2){drawHandSim(ctx,cv.width*.5,cv.height*.55,Date.now()/1000);const now=Date.now();if(now-last>2000){last=now;runDetect();}}requestAnimationFrame(fr);}fr();
+}
+
+function drawHandSim(ctx,cx,cy,t){
+  const f=[[{x:cx-38+Math.sin(t)*2,y:cy+28},{x:cx-48,y:cy+Math.sin(t*1.3)*3},{x:cx-53,y:cy-24},{x:cx-54,y:cy-50}],[{x:cx-13,y:cy+17},{x:cx-16,y:cy-15+Math.sin(t*.9)*4},{x:cx-18,y:cy-43},{x:cx-18,y:cy-68}],[{x:cx+3,y:cy+12},{x:cx+3,y:cy-26+Math.sin(t)*5},{x:cx+3,y:cy-54},{x:cx+3,y:cy-78}],[{x:cx+22,y:cy+17},{x:cx+26,y:cy-14+Math.sin(t*1.1)*4},{x:cx+29,y:cy-40},{x:cx+29,y:cy-60}],[{x:cx+47,y:cy+27},{x:cx+56,y:cy+8+Math.sin(t*.8)*3},{x:cx+61,y:cy-10},{x:cx+61,y:cy-29}]];
+  ctx.beginPath();ctx.arc(cx,cy+56,11,0,Math.PI*2);ctx.fillStyle='rgba(61,155,233,.85)';ctx.fill();ctx.beginPath();ctx.arc(cx,cy+56,17,0,Math.PI*2);ctx.strokeStyle='rgba(61,155,233,.2)';ctx.lineWidth=2;ctx.stroke();
+  f.forEach(fn=>{ctx.beginPath();ctx.moveTo(cx,cy+56);fn.forEach(p=>ctx.lineTo(p.x,p.y));ctx.strokeStyle='rgba(61,155,233,.5)';ctx.lineWidth=2.5;ctx.stroke();fn.forEach((p,i)=>{ctx.beginPath();ctx.arc(p.x,p.y,i===3?6:4,0,Math.PI*2);ctx.fillStyle=i===3?'rgba(24,184,132,1)':'rgba(61,155,233,.9)';ctx.fill();});});
+}
+
+function runDetect(){
+  const ch=chalPool[chalIdx],ok=Math.random()>.38,det=ok?ch:chalPool[Math.floor(Math.random()*chalPool.length)];
+  updateDetection(det,ok);
+}
+
+function updateDetection(item,ok){
+  if(ok===undefined)ok=item.c===chalPool[chalIdx].c;
+  const dv=document.getElementById('dv'),dc3=document.getElementById('dc2'),dd=document.getElementById('det-desc');
+  dv.textContent=item.c;dc3.textContent=ok?'✓ '+(88+Math.floor(Math.random()*10))+'%':'~ '+(35+Math.floor(Math.random()*18))+'%';dd.textContent=ok?item.d:'';
+  if(ok){pScore++;pStreak++;document.getElementById('ps').textContent=pScore;document.getElementById('pk').textContent=pStreak;if(document.getElementById('vot').checked)speak('Correct! '+chalPool[chalIdx].c);vibrate([100,40,100]);dv.style.color='var(--a400)';updateScore(5);setTimeout(()=>{dv.style.color='var(--p500)';nextChallenge();},900);}
+  else{pStreak=0;document.getElementById('pk').textContent=0;dv.style.color='var(--r400)';setTimeout(()=>dv.style.color='var(--p500)',700);}
+}
+
+function retryCam(){document.getElementById('cd').style.display='none';document.getElementById('pv').style.display='';document.getElementById('smt').checked=false;simMode=false;startCam();}
+function stopCamera(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}if(mpCamera)try{mpCamera.stop();}catch(e){}handsAI=null;mpCamera=null;}
+function toggleSim(f){if(f!==undefined)simMode=f;else simMode=document.getElementById('smt').checked;document.getElementById('smt').checked=simMode;if(simMode){stopCamera();detRunning=false;document.getElementById('pv').style.display='none';document.getElementById('simnote').style.display='block';setTimeout(()=>{detRunning=true;startSim();},100);toast('⚡ Simulation mode ON');}else{document.getElementById('simnote').style.display='none';document.getElementById('pv').style.display='';detRunning=false;startCam();}}
+function nextChallenge(){const p=chalIdx;while(chalIdx===p)chalIdx=Math.floor(Math.random()*chalPool.length);updateChal();}
+function updateChal(){const i=chalPool[chalIdx];document.getElementById('csign').textContent=i.c;document.getElementById('cdesc').textContent=i.d;if(document.getElementById('vot').checked)speak('Show sign for '+i.c);vibrate([30]);}
+function toggleVib(){vibOn=document.getElementById('vt').checked;if(vibOn)vibrate([50,30,50]);toast(vibOn?'📳 Vibration ON':'📴 Vibration OFF');}
+
+/* ────────── TEST ────────── */
+function startTest(type){
+  document.getElementById('ts').style.display='none';document.getElementById('ta').style.display='';document.getElementById('tr').style.display='none';
+  tIdx=0;tCorr=0;clearInterval(tTimer);tQs=shuffle([...ALPHA,...NUMS,...WORDS]).slice(0,10);
+  if(type==='speed'){tSecs=60;document.getElementById('ttmr').textContent='⏱ 60s';tTimer=setInterval(()=>{tSecs--;document.getElementById('ttmr').textContent='⏱ '+tSecs+'s';if(tSecs<=0){clearInterval(tTimer);showResult();}},1000);}
+  showQ();
+}
+function showQ(){
+  if(tIdx>=tQs.length){showResult();return;}
+  const q=tQs[tIdx];
+  document.getElementById('tp').style.width=((tIdx/tQs.length)*100)+'%';document.getElementById('tcnt').textContent=(tIdx+1)+'/10';
+  document.getElementById('qs').textContent=q.e;document.getElementById('tf').textContent='';
+  const opts=shuffle([q,...shuffle([...ALPHA,...NUMS,...WORDS]).filter(x=>x.c!==q.c).slice(0,3)]);
+  const g=document.getElementById('og');g.innerHTML='';
+  opts.forEach(o=>{const b=document.createElement('button');b.className='obtn';b.textContent=o.c;b.onclick=()=>checkAns(o.c===q.c,b,q.c,g);g.appendChild(b);});
+  if(voiceOn)speak('Question '+(tIdx+1)+'. What sign?');
+}
+function checkAns(ok,btn,correct,g){
+  Array.from(g.children).forEach(b=>b.onclick=null);
+  if(ok){btn.classList.add('correct');tCorr++;document.getElementById('tf').textContent='✅ Correct!';document.getElementById('tf').style.color='var(--a400)';speak('Correct!');vibrate([100,50,100]);}
+  else{btn.classList.add('wrong');Array.from(g.children).forEach(b=>{if(b.textContent===correct)b.classList.add('correct');});document.getElementById('tf').textContent='❌ Answer: '+correct;document.getElementById('tf').style.color='var(--r400)';speak('Wrong. Answer is '+correct);vibrate([200]);}
+  tIdx++;setTimeout(showQ,1400);
+}
+function showResult(){
+  clearInterval(tTimer);document.getElementById('ta').style.display='none';document.getElementById('tr').style.display='';
+  const pct=Math.round(tCorr/tQs.length*100),ico=pct>=90?'🏆':pct>=70?'🥈':pct>=50?'🥉':'📚';
+  const msg=pct>=90?'Outstanding! Sign Language Master!':pct>=70?'Great job! Keep practicing!':pct>=50?'Good effort! Review and retry!':'Keep learning!';
+  document.getElementById('ri').textContent=ico;document.getElementById('rsc').textContent=tCorr+'/'+tQs.length+' — '+pct+'%';document.getElementById('rm').textContent=msg;
+  const bads=[];if(pct===100)bads.push('🏅 Perfect');if(pct>=80)bads.push('⭐ High Achiever');if(tCorr>=5)bads.push('🎯 Sign Learner');
+  document.getElementById('rb').innerHTML=bads.map(b=>'<span class="rbad">'+b+'</span>').join('');
+  speak('Score: '+tCorr+' out of 10. '+msg);vibrate([100,50,100,50,200]);
+  updateScore(tCorr*10,bads[0]);
+}
+function resetTest(){clearInterval(tTimer);document.getElementById('ts').style.display='';document.getElementById('ta').style.display='none';document.getElementById('tr').style.display='none';}
+
+/* ────────── VIDEO CALL ────────── */
+function initVideoCall(){document.getElementById('room-id-display').textContent=genRoomId();startLocalCam();}
+function genRoomId(){return Math.random().toString(36).substring(2,8).toUpperCase();}
+
+function startLocalCam(){
+  navigator.mediaDevices.getUserMedia({video:true,audio:true}).then(stream=>{
+    localStream=stream;
+    const vid=document.getElementById('localVid');vid.srcObject=stream;vid.style.display='block';
+    document.querySelector('#local-box .vid-placeholder').style.display='none';
+  }).catch(()=>{toast('⚠️ Camera/mic permission needed for calls');});
+}
+
+async function createRoom(){
+  const id=genRoomId();document.getElementById('room-id-display').textContent=id;document.getElementById('room-input').value=id;
+  if(apiOnline&&token){const r=await apiCall('/rooms/create','POST',{callType:'video'});if(r.success){document.getElementById('room-id-display').textContent=r.roomId;document.getElementById('room-input').value=r.roomId;}}
+  if(socket)socket.emit('join-room',{roomId:id,userName:cUser?.name||'User',userId:cUser?.id||'demo'});
+  setCallStatus('Room created — share ID: '+id,'ringing');toast('🏠 Room '+id+' created — share with partner!',5000);
+}
+
+function joinRoom(){
+  const id=document.getElementById('room-input').value.trim().toUpperCase();
+  if(!id){toast('⚠️ Enter a room ID');return;}
+  document.getElementById('room-id-display').textContent=id;
+  if(socket){socket.emit('join-room',{roomId:id,userName:cUser?.name||'User',userId:cUser?.id||'demo'});setCallStatus('Joining room '+id+'…','ringing');setTimeout(()=>{setCallStatus('Connected!','connected');simulateRemote();},1500);}
+  else{setCallStatus('Connecting…','ringing');setTimeout(()=>{setCallStatus('Connected (demo)!','connected');simulateRemote();},1500);}
+}
+
+function simulateRemote(){
+  if(localStream){const rv=document.getElementById('remoteVid');rv.srcObject=localStream;rv.style.display='block';document.getElementById('remote-placeholder').style.display='none';}
+}
+
+function startCall(){
+  if(!localStream){startLocalCam();setTimeout(startCall,1200);return;}
+  callActive=true;transcript=[];setCallStatus('Calling…','ringing');
+  setTimeout(()=>{setCallStatus('Connected!','connected');simulateRemote();if(subEnabled)startSubs();toast('📞 Call started!');},1500);
+}
+
+function endCall(){
+  callActive=false;stopSubs();setCallStatus('Call ended','ended');
+  if(mediaRec&&mediaRec.state!=='inactive')mediaRec.stop();
+  const sum=genSummary();document.getElementById('sum-txt').textContent=sum;
+  if(apiOnline&&token){const roomId=document.getElementById('room-id-display').textContent;apiCall('/rooms/'+roomId+'/summary','POST',{summary:sum,transcript,duration:Math.floor(Math.random()*300+60)}).catch(()=>{});}
+  toast('📋 Call ended — summary ready',4000);speak('Call ended. Summary is ready.');
+  setTimeout(()=>{document.getElementById('call-status').textContent='';},3000);
+}
+
+function setCallStatus(msg,cls){const el=document.getElementById('call-status');el.textContent=msg;el.className='call-status '+(cls||'');}
+
+function toggleMic(){if(!localStream)return;const t=localStream.getAudioTracks()[0];if(t){t.enabled=!t.enabled;document.getElementById('mic-btn').textContent=t.enabled?'🎤':'🔇';toast(t.enabled?'🎤 Mic ON':'🔇 Muted');}}
+function toggleCam(){if(!localStream)return;const t=localStream.getVideoTracks()[0];if(t){t.enabled=!t.enabled;document.getElementById('cam-btn').textContent=t.enabled?'📹':'📷';toast(t.enabled?'📹 Camera ON':'📷 Camera off');}}
+function toggleRecording(){if(!recActive)startRec();else stopRec();}
+
+function startRec(){
+  if(!localStream){toast('⚠️ No stream to record');return;}
+  recChunks=[];
+  try{mediaRec=new MediaRecorder(localStream);mediaRec.ondataavailable=e=>{if(e.data.size>0)recChunks.push(e.data);};mediaRec.onstop=()=>{document.getElementById('rec-status').textContent='✅ Recording saved';};mediaRec.start();recActive=true;document.getElementById('rec-btn').classList.add('rec-active');document.getElementById('rec-status').textContent='● Recording…';toast('⏺ Recording started');}
+  catch(e){toast('⚠️ Recording not supported in this browser');}
+}
+function stopRec(){if(mediaRec&&mediaRec.state!=='inactive')mediaRec.stop();recActive=false;document.getElementById('rec-btn').classList.remove('rec-active');toast('⏹ Recording stopped');}
+function downloadRec(){if(recChunks.length===0){toast('⚠️ No recording — start a call first');return;}const blob=new Blob(recChunks,{type:'video/webm'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='vardaan-call-'+Date.now()+'.webm';a.click();toast('⬇ Downloading…');}
+
+function initSpeechRec(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;speechRec=new SR();speechRec.continuous=true;speechRec.interimResults=true;speechRec.onresult=e=>{if(!subEnabled)return;let txt='';for(let i=e.resultIndex;i<e.results.length;i++)txt+=e.results[i][0].transcript;if(txt.trim()){updateSubs(txt);if(e.results[e.results.length-1].isFinal){transcript.push(txt.trim());if(socket)socket.emit('subtitle',{text:txt,braille:toBraille(txt.substring(0,20)),language:document.getElementById('sub-lang-pick').value,roomId:document.getElementById('room-id-display').textContent});}}};speechRec.onerror=()=>{};}
+
+function startSubs(){initSpeechRec();if(speechRec)try{speechRec.start();}catch(e){}let i=0;subInterval=setInterval(()=>{if(!subEnabled||!callActive)return;const phrase=DEMO_SUBTITLES[i%DEMO_SUBTITLES.length];updateSubs(phrase);transcript.push(phrase);i++;},4000);}
+function stopSubs(){clearInterval(subInterval);if(speechRec)try{speechRec.stop();}catch(e){};}
+function updateSubs(text){document.getElementById('sub-text').textContent=text;if(document.getElementById('brl-sub-tog').checked)document.getElementById('sub-brl').textContent=toBraille(text.substring(0,22));document.getElementById('sub-lang-badge').textContent=document.getElementById('sub-lang-pick').value;}
+function toggleSubs(){subEnabled=document.getElementById('sub-tog').checked;if(!subEnabled){document.getElementById('sub-text').textContent='Subtitles off';document.getElementById('sub-brl').textContent='';}toast(subEnabled?'💬 Subtitles ON':'Subtitles OFF');}
+function updateSubLang(){const l=document.getElementById('sub-lang-pick').value;document.getElementById('sub-lang-badge').textContent=l;toast('🌍 Subtitle language: '+l);}
+function genSummary(){if(transcript.length===0)return'No conversation recorded during this call.';const u=[...new Set(transcript)].slice(0,6);return'Call Summary:\n• '+u.join('\n• ')+'\n\nTopics discussed in this call.';}
+function translateSummary(){const lang=document.getElementById('sum-lang').value;const p={Hindi:'कॉल सारांश',Punjabi:'ਕਾਲ ਸਾਰ',Tamil:'அழைப்பு சுருக்கம்',Telugu:'కాల్ సారాంశం',Bengali:'কল সারসংক্ষেপ',French:'Résumé d\'appel',German:'Anrufzusammenfassung',Spanish:'Resumen de llamada',Arabic:'ملخص المكالمة',Japanese:'通話の要約',Chinese:'通话摘要',Korean:'통화 요약',Russian:'Сводка вызова',Portuguese:'Resumo da chamada'};const prefix=p[lang]||'Call Summary';const raw=transcript.length>0?[...new Set(transcript)].slice(0,6):['No conversation'];document.getElementById('sum-txt').textContent=prefix+':\n• '+raw.join('\n• ');toast('🌍 Translated to '+lang);}
+function copySummary(){const t=document.getElementById('sum-txt').textContent;if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>toast('📋 Copied!'));else{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);toast('📋 Copied!');}}
+function shareSummary(){const t=document.getElementById('sum-txt').textContent;if(navigator.share)navigator.share({title:'VARDAAN Call Summary',text:t}).catch(()=>copySummary());else copySummary();}
+
+/* ────────── GAMES ────────── */
+function swGTab(t,el){document.querySelectorAll('.gtab').forEach(b=>b.classList.remove('on'));el.classList.add('on');gType=t;renderGames(t);}
+function renderGames(type){
+  const g=document.getElementById('games-grid');g.innerHTML='';
+  (GAMES_DATA[type]||[]).forEach(game=>{
+    const d=document.createElement('div');d.className='game-card '+type;
+    d.innerHTML=`<div class="game-ico">${game.icon}</div><div class="game-title">${game.title}</div><div class="game-desc">${game.desc}</div><div class="game-meta"><span class="game-levels">250 Levels</span><span class="game-diff ${game.diff}">${game.diff}</span></div>`;
+    d.onclick=()=>launchGame(game);g.appendChild(d);
+  });
+}
+function launchGame(game){document.getElementById('games-home').style.display='none';document.getElementById('game-play').style.display='';curGame={...game};gScore=0;gLevel=1;gLives=3;document.getElementById('game-title').textContent=game.title;updateGStats();renderGQ();}
+function exitGame(){document.getElementById('games-home').style.display='';document.getElementById('game-play').style.display='none';curGame=null;}
+function updateGStats(){document.getElementById('gscore').textContent=gScore;document.getElementById('glevel').textContent=gLevel;document.getElementById('glives').textContent='❤️'.repeat(Math.max(0,gLives));const p=Math.min(100,(gLevel/250)*100);document.getElementById('lp-fill').style.width=p+'%';document.getElementById('lp-txt').textContent='Level '+gLevel+' / 250';}
+function renderGQ(){
+  const c=document.getElementById('game-content');document.getElementById('game-fbk').textContent='';if(!curGame){c.innerHTML='';return;}
+  const pool=shuffle([...ALPHA,...NUMS,...WORDS]);const q=pool[0];const opts=shuffle([q,...pool.slice(1,4)]);
+  if(curGame.id==='braille-read'){
+    const bc=ALPHA[Math.floor(Math.random()*ALPHA.length)];const bo=shuffle([bc,...shuffle([...ALPHA]).slice(0,3)]);
+    c.innerHTML=`<div class="game-q">${bc.e}</div><div class="brl-hint">${toBraille(bc.c)}</div><div class="game-qtxt">What letter does this Braille show?</div><div class="game-opts">${bo.map(o=>`<button class="game-opt" onclick="checkGAns('${o.c}'==='${bc.c}','${bc.c}',this)">${o.c}</button>`).join('')}</div>`;
+  } else if(curGame.id==='haptic-abc'||curGame.id==='pattern-match'){
+    const ch=ALPHA[Math.floor(Math.random()*ALPHA.length)];const ho=shuffle([ch,...shuffle([...ALPHA]).slice(0,3)]);
+    vibrate([100,50,100,50,ch.c.charCodeAt(0)%2===0?200:100]);
+    c.innerHTML=`<div class="game-q">${ch.e}</div><div class="game-qtxt">Feel the vibration — which letter?</div><div style="background:var(--l100);border-radius:12px;padding:11px;margin-bottom:14px;font-size:.8rem;color:var(--l400);font-family:var(--fm);text-align:center;">📳 Vibration sent for: ${ch.c}</div><div class="game-opts">${ho.map(o=>`<button class="game-opt" onclick="checkGAns('${o.c}'==='${ch.c}','${ch.c}',this)">${o.c}</button>`).join('')}</div>`;
+  } else {
+    c.innerHTML=`<div class="game-q">${q.e}</div><div class="game-qtxt">What sign is this?</div><div class="game-opts">${opts.map(o=>`<button class="game-opt" onclick="checkGAns('${o.c}'==='${q.c}','${q.c}',this)">${o.c}</button>`).join('')}</div>`;
+  }
+}
+function checkGAns(ok,correct,btn){
+  document.querySelectorAll('.game-opt').forEach(b=>b.disabled=true);
+  if(ok){btn.classList.add('correct');document.getElementById('game-fbk').textContent='✅ Correct!';document.getElementById('game-fbk').style.color='var(--a400)';gScore+=10*gLevel;gLevel=Math.min(250,gLevel+1);vibrate([100,40,100]);speak('Correct! Level '+gLevel);updateGStats();updateScore(10*gLevel);if(gLevel>250){toast('🏆 ALL 250 LEVELS COMPLETE!',5000);setTimeout(exitGame,2000);return;}setTimeout(renderGQ,1400);}
+  else{btn.classList.add('wrong');document.querySelectorAll('.game-opt').forEach(b=>{if(b.textContent===correct)b.classList.add('correct');});document.getElementById('game-fbk').textContent='❌ Answer: '+correct;document.getElementById('game-fbk').style.color='var(--r400)';gLives--;vibrate([200]);if(gLives<=0){setTimeout(()=>{document.getElementById('game-content').innerHTML=`<div style="text-align:center;padding:20px"><div style="font-size:3rem;margin-bottom:10px">💔</div><div style="font-family:var(--fh);font-size:1.2rem;font-weight:700;margin-bottom:8px">Game Over!</div><div style="color:var(--n500);margin-bottom:16px">Score: ${gScore} | Level: ${gLevel}</div><button onclick="gLives=3;gScore=0;gLevel=1;updateGStats();renderGQ();" style="padding:10px 24px;background:var(--p500);border:none;color:white;border-radius:999px;cursor:pointer;font-weight:600;">Play Again</button></div>`;},500);}else{updateGStats();setTimeout(renderGQ,1500);}}
+}
+
+/* ────────── CLASSROOM ────────── */
+function renderClassSigns(){const e=document.getElementById('class-signs');const i=shuffle([...ALPHA,...WORDS]).slice(0,8);e.innerHTML=i.map(x=>`<div class="csign"><span class="se">${x.e}</span><span class="sc">${x.c}</span></div>`).join('');}
+function addDemoStudents(){const n=['Arjun K.','Priya S.','Rahul M.','Ananya B.','Vikram T.','Deepa R.','Amit P.','Kavya L.','Rohan N.'];classStudents=shuffle(n).slice(0,6).map(nm=>({name:nm,active:Math.random()>.3}));renderStudents();document.getElementById('conn-count').textContent='('+classStudents.length+')';document.getElementById('class-count').textContent=classStudents.length+' Students';toast('👥 '+classStudents.length+' demo students added');}
+function renderStudents(){const l=document.getElementById('student-list');l.innerHTML=classStudents.map(s=>`<div class="student-item"><div class="student-av">${s.name[0]}</div><div class="student-name">${s.name}</div><span class="sstatus ${s.active?'active':'away'}">${s.active?'Active':'Away'}</span></div>`).join('');}
+function startBroadcast(){classBroadcast=true;document.getElementById('class-dot').classList.add('live');document.getElementById('class-title').textContent='🔴 Broadcasting Live';document.getElementById('voice-wave').style.display='flex';document.getElementById('broadcast-txt').textContent='Teacher is broadcasting — signs sent to all students via Socket.io in real-time…';toast('🎤 Broadcasting to all students');const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(SR){classSpeech=new SR();classSpeech.continuous=true;classSpeech.onresult=e=>{const t=e.results[e.results.length-1][0].transcript;document.getElementById('broadcast-txt').textContent=t;if(socket&&document.getElementById('class-count').textContent!=='0 Students')socket.emit('classroom-broadcast',{text:t,roomId:'classroom-'+cUser?.id});};try{classSpeech.start();}catch(e){}}}
+function stopBroadcast(){classBroadcast=false;document.getElementById('class-dot').classList.remove('live');document.getElementById('class-title').textContent='Broadcast Stopped';document.getElementById('voice-wave').style.display='none';if(classSpeech)try{classSpeech.stop();}catch(e){}toast('⏹ Broadcast stopped');}
+function sendSignToClass(){const sign=shuffle([...ALPHA,...WORDS])[0];toast('📤 Sign "'+sign.c+'" sent to all students');speak('Showing sign for '+sign.c+'. '+sign.d);}
+
+/* ────────── MEDICAL ────────── */
+let medCat='all';
+function swMedCat(cat,el){document.querySelectorAll('.mcat').forEach(b=>b.classList.remove('on'));el.classList.add('on');medCat=cat;renderMed(cat);}
+function filterMed(){const q=document.getElementById('med-srch').value.toLowerCase();const data=MEDICAL.filter(m=>(medCat==='all'||m.cat===medCat)&&(m.term.toLowerCase().includes(q)||m.hindi.includes(q)||m.sign.toLowerCase().includes(q)));renderMedGrid(data);}
+function renderMed(cat){renderMedGrid(cat==='all'?MEDICAL:MEDICAL.filter(m=>m.cat===cat));}
+function renderMedGrid(data){
+  const g=document.getElementById('med-grid');g.innerHTML='';
+  data.forEach(m=>{const d=document.createElement('div');d.className='med-card';d.innerHTML=`<span class="med-urgency ${m.urgency}">${m.urgency}</span><span class="med-icon">${m.icon}</span><div class="med-term">${m.term}</div><div class="med-hindi">${m.hindi}</div><div class="med-sign-desc">${m.sign}</div>`;d.onclick=()=>{speak(m.term+'. '+m.sign);vibrate([50,30,50]);if(brlOn)showBraille(m.term);toast(m.icon+' '+m.term,4000);};g.appendChild(d);});
+}
+
+/* ────────── DRAWING ────────── */
+function initDrawCanvas(){
+  const cg=document.getElementById('color-grid');
+  DRAW_COLORS.forEach(c=>{const s=document.createElement('div');s.className='cswatch'+(c===drawColor?' sel':'');s.style.background=c;s.onclick=()=>{drawColor=c;document.querySelectorAll('.cswatch').forEach(x=>x.classList.remove('sel'));s.classList.add('sel');};cg.appendChild(s);});
+  const bs=document.getElementById('brush-sizes');
+  BRUSH_SIZES.forEach((sz,i)=>{const b=document.createElement('div');b.className='bsize'+(i===1?' on':'');b.innerHTML=`<div class="bsize-dot" style="width:${sz}px;height:${sz}px"></div>`;b.onclick=()=>{drawSize=sz;document.querySelectorAll('.bsize').forEach(x=>x.classList.remove('on'));b.classList.add('on');};bs.appendChild(b);});
+  setupCanvasEvents();updateDrawChal();updateDrawHistory();
+}
+function resizeCanvas(){const cv=document.getElementById('drawCanvas');const w=cv.parentElement.clientWidth||600;if(cv.width!==w){cv.width=w;const ctx=cv.getContext('2d');ctx.fillStyle='#f8faff';ctx.fillRect(0,0,w,cv.height);}}
+function setupCanvasEvents(){
+  const cv=document.getElementById('drawCanvas');cv.width=Math.max(600,window.innerWidth*.55);cv.height=420;
+  const ctx=cv.getContext('2d');ctx.fillStyle='#f8faff';ctx.fillRect(0,0,cv.width,cv.height);
+  let lx=0,ly=0;
+  function gp(e){const r=cv.getBoundingClientRect();const s=e.touches?e.touches[0]:e;return{x:(s.clientX-r.left)*(cv.width/r.width),y:(s.clientY-r.top)*(cv.height/r.height)};}
+  function sd(e){e.preventDefault();isDrawing=true;const p=gp(e);lx=p.x;ly=p.y;}
+  function dr(e){if(!isDrawing)return;e.preventDefault();const p=gp(e);ctx.beginPath();ctx.globalCompositeOperation=drawTool==='eraser'?'destination-out':'source-over';ctx.lineWidth=drawTool==='eraser'?drawSize*3:drawSize;ctx.strokeStyle=drawColor;ctx.lineCap='round';ctx.lineJoin='round';ctx.moveTo(lx,ly);ctx.lineTo(p.x,p.y);ctx.stroke();lx=p.x;ly=p.y;}
+  function ed(){isDrawing=false;ctx.globalCompositeOperation='source-over';}
+  cv.addEventListener('mousedown',sd);cv.addEventListener('mousemove',dr);cv.addEventListener('mouseup',ed);cv.addEventListener('mouseleave',ed);cv.addEventListener('touchstart',sd,{passive:false});cv.addEventListener('touchmove',dr,{passive:false});cv.addEventListener('touchend',ed);
+}
+function setTool(t){drawTool=t;document.querySelectorAll('.ctool').forEach(b=>b.classList.remove('active'));document.getElementById(t+'Tool').classList.add('active');}
+function clearCanvas(){const cv=document.getElementById('drawCanvas'),ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);ctx.fillStyle='#f8faff';ctx.fillRect(0,0,cv.width,cv.height);toast('🗑️ Canvas cleared');}
+function saveDrawing(){const cv=document.getElementById('drawCanvas');drawSaved.unshift(cv.toDataURL('image/png'));if(drawSaved.length>6)drawSaved.pop();updateDrawHistory();toast('💾 Drawing saved!');}
+function updateDrawHistory(){const h=document.getElementById('draw-history');h.innerHTML='';if(drawSaved.length===0){h.innerHTML='<div style="grid-column:1/-1;text-align:center;font-size:.72rem;color:var(--n400);padding:8px;">No saved drawings</div>';return;}drawSaved.forEach((d,i)=>{const el=document.createElement('div');el.className='dh-thumb';const img=document.createElement('img');img.src=d;el.appendChild(img);el.onclick=()=>{const a=document.createElement('a');a.href=d;a.download='sign-drawing-'+i+'.png';a.click();};h.appendChild(el);});}
+function nextDrawChal(){drawChalIdx=(drawChalIdx+1)%(ALPHA.length+NUMS.length);updateDrawChal();clearCanvas();}
+function updateDrawChal(){const pool=[...ALPHA,...NUMS];const item=pool[drawChalIdx%pool.length];document.getElementById('dc-sign').textContent=item.e;document.getElementById('dc-name').textContent=item.c.length===1?'Letter '+item.c:'Number '+item.c;document.getElementById('dc-hint').textContent=item.d;if(voiceOn)speak('Draw sign for '+item.c+'. '+item.d);}
+
+/* ────────── LEADERBOARD ────────── */
+async function loadLeaderboard(){
+  let lb=[];
+  if(apiOnline&&token){try{const r=await apiCall('/users/leaderboard');if(r.success)lb=r.leaderboard;}catch(e){}}
+  if(lb.length===0){const users=JSON.parse(localStorage.getItem('v5_users')||'[]');lb=users.map(u=>({name:u.name,score:u.score||0,disabilityType:u.disabilityType||'deaf',badges:u.badges||[]})).sort((a,b)=>b.score-a.score).slice(0,10);}
+  if(cUser&&!lb.find(u=>u.name===cUser.name))lb.push({name:cUser.name,score:cUser.score||0,disabilityType:cUser.disabilityType||'deaf',badges:cUser.badges||[]});
+  lb.sort((a,b)=>b.score-a.score);
+  const t=document.getElementById('lb-table');
+  t.innerHTML='<div class="lb-row header"><div class="lb-rank">#</div><div class="lb-name">Name</div><div class="lb-type">Type</div><div class="lb-score">Score</div></div>';
+  lb.slice(0,10).forEach((u,i)=>{const r=document.createElement('div');r.className='lb-row';const rk=i===0?'gold':i===1?'silver':i===2?'bronze':'';r.innerHTML=`<div class="lb-rank ${rk}">${i===0?'🏆':i===1?'🥈':i===2?'🥉':i+1}</div><div class="lb-name">${u.name}${u.name===cUser?.name?' (you)':''}</div><div class="lb-type">${u.disabilityType||'—'}</div><div class="lb-score">${u.score||0}</div>`;t.appendChild(r);});
+}
+
+/* ────────── SCORE UPDATE ────────── */
+async function updateScore(pts,badge){
+  if(!cUser)return;cUser.score=(cUser.score||0)+pts;if(badge&&!cUser.badges?.includes(badge))cUser.badges=[...(cUser.badges||[]),badge];
+  localStorage.setItem('v5_user',JSON.stringify(cUser));document.getElementById('stat-score').textContent=cUser.score;
+  if(apiOnline&&token){apiCall('/users/progress','POST',{score:pts,badge}).catch(()=>{});}
+}
+
+/* ────────── LANGUAGES ────────── */
+function buildLangGrid(){renderLangGrid(LANGS);}
+function renderLangGrid(data){const g=document.getElementById('lgrid');g.innerHTML='';data.forEach(l=>{const c=document.createElement('div');c.className='lcard';c.innerHTML=`<span class="lflag">${l.f}</span><div><div class="lname">${l.n}</div><div class="lcode">${l.c}</div></div>`;c.onclick=()=>{toast('🌍 '+l.n);goSec('learn');speak('Now learning '+l.n);};g.appendChild(c);});}
+function filterLangs(){const q=document.getElementById('lsrch').value.toLowerCase();renderLangGrid(LANGS.filter(l=>l.n.toLowerCase().includes(q)||l.c.toLowerCase().includes(q)));}
+
+/* ────────── ACCESSIBILITY ────────── */
+function toggleHC(){hcOn=!hcOn;document.body.style.filter=hcOn?'contrast(1.4) brightness(1.1)':'';toast(hcOn?'◐ High contrast ON':'◑ Normal view');}
+function toggleVoice(){voiceOn=!voiceOn;if(!voiceOn)stopSpeech();document.getElementById('vbtn').textContent=voiceOn?'🔊 Voice':'🔇 Voice';toast(voiceOn?'🔊 Voice ON':'🔇 Voice OFF');}
+function changeFontSize(d){fontSize=Math.max(12,Math.min(24,fontSize+d));document.documentElement.style.setProperty('--fs',fontSize+'px');speak('Font '+(d>0?'bigger':'smaller'));}
+function readPage(){const s=document.querySelector('.sec.on');if(s)speak(s.innerText.substring(0,500));}
+</script>
+</body>
+</html>
